@@ -18,6 +18,7 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 ## Order and state
 
 - [x] Reference runs of the C build (`tools/refrun build/ref/c`): every later step is compared with them
+- [x] Cranelift code gives the same pictures as the compiled C in all five games (`NATIVE=1 tools/refrun`)
 - [ ] Cargo workspace at the top, toolchain file, lints, release profile
 - [ ] Runtime in Rust (from `rc-runtime`/`rc-abi` of TheStingRecomp), running the Cranelift blobs
 - [ ] HLE in Rust: kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
