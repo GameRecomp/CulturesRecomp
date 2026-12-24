@@ -1,0 +1,38 @@
+<!-- SPDX-License-Identifier: MIT -->
+
+# Rust port
+
+Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`, committed step by step.
+
+## Decisions
+
+- Our own code is Rust only: recompiler, runtime, HLE, platform, converter, web. SDL3 stays (through the `sdl3`
+  crate); **no wgpu**, no Bevy.
+- Game code is translated by Cranelift (native) and the WebAssembly back end only; the C emitter goes.
+- **One program.** It starts with a choice of the games and languages that have been added; a game is added from
+  inside the program (installer, ISO or zip), which extracts and lifts it locally. The browser does the same, in
+  the page, with nothing uploaded. No per-game executables.
+- No download from archive.org (Cultures is still sold).
+- Only Linux can be tried locally; other systems are built where a cross toolchain allows, else left to CI.
+
+## Order and state
+
+- [x] Reference runs of the C build (`tools/refrun build/ref/c`): every later step is compared with them
+- [ ] Cargo workspace at the top, toolchain file, lints, release profile
+- [ ] Runtime in Rust (from `rc-runtime`/`rc-abi` of TheStingRecomp), running the Cranelift blobs
+- [ ] HLE in Rust: kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
+      (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
+      editors' desktop, the per-game patches, scripted runs (`frames.c`)
+- [ ] Platform in Rust on `sdl3`: window, input, audio, text, settings, null backend
+- [ ] One program: library of added games and languages, start menu, adding a game (extract and lift)
+- [ ] Remove the C sources, CMake, the C emitter and the difftest's C reference
+- [ ] Scaling filter choice (what SDL3 offers itself)
+- [ ] In-game settings menu (egui drawn through SDL3 geometry) and `config.json`
+- [ ] Widescreen and native resolution as menu options
+- [ ] Gamepad
+- [ ] Touch gestures and on-screen keyboard
+- [ ] Targets: Linux/Windows x86-64 and ARM64, macOS, Android, iOS, Switch (open: translated code where no
+      program may make code executable)
+- [ ] Web player and converter in Rust
+- [ ] CI, Pages, releases, changelog, version 1.0
+- [ ] Docs: README, DEVELOPMENT, ARCHITECTURE, CLAUDE.md, ORIGINAL-BUGS
