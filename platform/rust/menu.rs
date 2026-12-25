@@ -108,8 +108,12 @@ pub fn settings_rows(ui: &mut egui::Ui) {
             });
             ui.end_row();
 
-            ui.label(tr("Show frames per second", "FPS anzeigen"));
-            ui.checkbox(&mut d.show_fps, "");
+            ui.label(tr("Frame rate display", "FPS-Anzeige"));
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut d.overlay, 0, tr("Off", "Aus"));
+                ui.selectable_value(&mut d.overlay, 1, "FPS");
+                ui.selectable_value(&mut d.overlay, 2, tr("Extended", "Erweitert"));
+            });
             ui.end_row();
 
             ui.label(tr("System mouse pointer", "Mauszeiger des Systems"));

@@ -32,8 +32,9 @@ pub struct Display {
     pub gamepad: bool,
     /// A long press is a right click, and two fingers dragged scroll the map.
     pub touch_gestures: bool,
-    /// The frames a second, shown in the top left corner.
-    pub show_fps: bool,
+    /// The frames a second, shown in the top left corner: 0 not, 1 shown, 2 with where the
+    /// time of a frame goes.
+    pub overlay: u8,
 }
 
 impl Default for Display {
@@ -50,7 +51,7 @@ impl Default for Display {
             pixel_art: false,
             gamepad: true,
             touch_gestures: true,
-            show_fps: false,
+            overlay: 0,
         }
     }
 }
@@ -104,7 +105,13 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
         // an older settings.ini: now `window x1.5`
         "game_scale" => d.game_scale = scale_tenths(value),
         "hardware_cursor" => d.hardware_cursor = yes(value),
-        "show_fps" => d.show_fps = yes(value),
+        "show_fps" => {
+            d.overlay = if value == "extended" {
+                2
+            } else {
+                u8::from(yes(value))
+            };
+        }
         "resolution" => {
             let follow = value
                 .strip_prefix("window")

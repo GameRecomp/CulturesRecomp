@@ -114,7 +114,7 @@ idle machine: the animated menus can come out a frame cycle apart under load or 
 `config.json` in the program's folder, written on the first start and by the settings menu. The environment
 overrides it for one run: `RC_RESOLUTION` (`window x1.5`, `screen`, `1920x1080`, `off`), `RC_FULLSCREEN`, `RC_SCALE`,
 `RC_PIXELS` (`sharp`, `smooth`, `pixelart`), `RC_FPS`, `RC_HARDWARE_CURSOR`, `RC_SHOW_FPS` (`yes`: the rate in
-the corner). The settings menu opens with F12, and on the Cultures 2 engine also from the game's options window
+the corner; `extended`: also where a frame's time goes). The settings menu opens with F12, and on the Cultures 2 engine also from the game's options window
 ("Recomp Options" on its "General" page; on Cultures 1 in a mission's main menu).
 
 ## Other systems

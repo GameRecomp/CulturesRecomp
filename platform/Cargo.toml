@@ -9,6 +9,7 @@ license.workspace = true
 path = "rust/lib.rs"
 
 [dependencies]
+rc-runtime = { path = "../runtime" }
 sdl3-sys = "0.7"
 sdl3-ttf-sys = "0.7"
 sdl3-mixer-sys = "0.7"

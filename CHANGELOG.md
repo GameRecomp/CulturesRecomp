@@ -14,7 +14,8 @@ your own copy. Nothing of the games is included or downloaded.
 - On a wide screen the pictures before the main menu and the loading screen keep their shape, with black at the
   sides; movies are shown without the black bars built into them.
 - A "Recomp Options" button in the game's own menu (the options window; in Cultures 1 a mission's main menu) opens
-  the settings. The settings can show the frames per second.
+  the settings. The settings can show the frames per second, and in an extended form where the time
+  of a frame goes (game code, Windows layer, picture, graphics card, waiting).
 - The web page offers each added game as a download, ready to play: the program with the game's files and its
   code translated in the browser, as a zip (Windows), an AppImage (Linux) or an APK (Android). It also offers the
   program alone for each system.

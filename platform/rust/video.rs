@@ -3,8 +3,11 @@
 //! large as fits, or by a whole number; sharp or smooth), the mouse cursor, and the last frame
 //! for screenshots.
 
+use rc_runtime::timing::{self, Part};
+
 use crate::settings::Display;
 use crate::state::Global;
+use crate::ui::tr;
 use crate::{cursor, settings};
 use sdl3_sys::everything::*;
 use std::ffi::{CStr, CString};
@@ -43,8 +46,9 @@ pub(crate) struct Video {
     view: View,
     /// The rows a video's frames had cut off last.
     bars: i32,
-    /// Frames shown since the time `.0` (ms), and the rate of the period before.
-    counted: (u64, u32, u32),
+    /// Frames shown since the time `.0` (ms), and the lines shown, made for the period before.
+    counted: (u64, u32),
+    lines: Vec<CString>,
 }
 
 /// The part of the frame shown (`rows` cut off above and below) in a box of the proportions
@@ -66,22 +70,27 @@ const BARS: [i32; 2] = [60, 40];
 /// scenes of those, fill the frame.
 fn movie_bars(frame: &[u32], last: i32) -> i32 {
     let (w, h) = (MOVIE.0 as usize, MOVIE.1 as usize);
-    let lit = |y: i32| {
+    // Of every other pixel of a row, those brighter than `than`.
+    let brighter = |y: i32, than: u8| {
         let row = &frame[y as usize * w..][..w];
-        let bright = |p: &&u32| p.to_le_bytes()[..3].iter().any(|&c| c > 8);
+        let bright = |p: &&u32| p.to_le_bytes()[..3].iter().any(|&c| c > than);
         row.iter().step_by(2).filter(bright).count()
     };
-    // One row of tolerance beside the picture.
+    // Compression leaves the black of the bars uneven, most beside the picture: only what is
+    // clearly lit, and not in the rows next to it, counts against them. Or the view would jump
+    // from frame to frame.
+    let empty = |y: i32| brighter(y, 32) <= 8;
     let dark = |bars: i32| {
-        (0..bars - 1)
-            .chain(h as i32 - bars + 1..h as i32)
-            .all(|y| lit(y) <= 3)
+        (0..bars - 4)
+            .chain(h as i32 - bars + 4..h as i32)
+            .all(empty)
     };
-    if (0..h as i32).all(|y| lit(y) <= 3) {
+    if (0..h as i32).all(empty) {
         return last;
     }
-    // A picture's edge: bright across much of the width.
-    let edges = |bars: i32| lit(bars) > w / 4 && lit(h as i32 - 1 - bars) > w / 4;
+    // A picture's edge: lit across much of the width.
+    let edge = |y: i32| brighter(y, 8) > w / 4;
+    let edges = |bars: i32| edge(bars) && edge(h as i32 - 1 - bars);
     match BARS.into_iter().find(|&b| dark(b) && edges(b)) {
         Some(bars) => bars,
         // A dim scene: as before.
@@ -129,7 +138,8 @@ pub(crate) fn video() -> &'static mut Video {
         shown: Vec::new(),
         view: View::default(),
         bars: 0,
-        counted: (0, 0, 0),
+        counted: (0, 0),
+        lines: Vec::new(),
     })
 }
 
@@ -734,36 +744,65 @@ impl Video {
 }
 
 impl Video {
-    /// Count a frame shown, and write the rate in the top left corner of the picture.
+    /// Count a frame shown; twice a second, the lines for the period that ends.
+    fn count_frame(&mut self) {
+        // SAFETY: no requirements.
+        let now = unsafe { SDL_GetTicks() };
+        let (since, frames) = &mut self.counted;
+        *frames += 1;
+        let passed = now - *since;
+        if passed < 500 && !self.lines.is_empty() {
+            return;
+        }
+        let rate = u64::from(*frames) * 1000 / passed.max(1);
+        let spent = timing::take();
+        let per_frame = |ns: u64| ns as f64 / 1e6 / f64::from((*frames).max(1));
+        let mut lines = vec![format!("{rate} FPS")];
+        if self.display.overlay > 1 {
+            let (w, h) = self.frame;
+            lines.push(format!("{w}x{h}"));
+            // In the order of `timing::Part`.
+            let names = [
+                tr("game code", "Spielcode"),
+                tr("Windows layer", "Windows-Schicht"),
+                tr("picture", "Bildausgabe"),
+                tr("graphics card", "Grafikkarte"),
+                tr("waiting", "Warten"),
+            ];
+            for (name, ns) in names.iter().zip(spent) {
+                lines.push(format!("{name:<16}{:>6.1} ms", per_frame(ns)));
+            }
+        }
+        self.lines = lines
+            .into_iter()
+            .map(|l| CString::new(l).unwrap_or_default())
+            .collect();
+        (*since, *frames) = (now, 0);
+    }
+
+    /// Write the lines in the top left corner of the picture.
     ///
     /// # Safety
     /// The renderer exists.
-    unsafe fn draw_rate(&mut self) {
-        // SAFETY: no requirements.
-        let now = unsafe { SDL_GetTicks() };
-        let (since, frames, rate) = &mut self.counted;
-        *frames += 1;
-        if now - *since >= 500 {
-            *rate = (u64::from(*frames) * 1000 / (now - *since).max(1)) as u32;
-            (*since, *frames) = (now, 0);
-        }
-        let text = CString::new(format!("{rate} FPS")).unwrap_or_default();
-        let width = 8.0 * text.as_bytes().len() as f32;
+    unsafe fn draw_overlay(&self) {
+        let longest = self.lines.iter().map(|l| l.as_bytes().len()).max();
         // In the picture's coordinates, the built-in font (8 pixels) larger on a large frame.
         let scale = (self.frame.1 / 360).max(1) as f32;
-        // SAFETY: the caller's renderer; a string of its length.
+        // SAFETY: the caller's renderer; strings of their lengths.
         unsafe {
             SDL_SetRenderScale(self.renderer, scale, scale);
             SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255);
             let back = SDL_FRect {
                 x: 2.0,
                 y: 2.0,
-                w: width + 4.0,
-                h: 12.0,
+                w: 8.0 * longest.unwrap_or(0) as f32 + 4.0,
+                h: 10.0 * self.lines.len() as f32 + 2.0,
             };
             SDL_RenderFillRect(self.renderer, &back);
             SDL_SetRenderDrawColor(self.renderer, 255, 255, 0, 255);
-            SDL_RenderDebugText(self.renderer, 4.0, 4.0, text.as_ptr());
+            for (i, line) in self.lines.iter().enumerate() {
+                SDL_RenderDebugText(self.renderer, 4.0, 4.0 + 10.0 * i as f32, line.as_ptr());
+            }
             SDL_SetRenderScale(self.renderer, 1.0, 1.0);
         }
     }
@@ -776,9 +815,10 @@ fn show_kept(width: i32, height: i32) {
     if v.renderer.is_null() || (width, height) != v.frame {
         return;
     }
-    v.choose_view();
+    timing::set_on(v.display.overlay > 1);
     // SAFETY: our texture of the frame's size, and that many pixels.
-    unsafe {
+    timing::within(Part::Present, || unsafe {
+        v.choose_view();
         SDL_UpdateTexture(
             v.texture,
             std::ptr::null(),
@@ -788,11 +828,15 @@ fn show_kept(width: i32, height: i32) {
         SDL_SetRenderDrawColor(v.renderer, 0, 0, 0, 255);
         SDL_RenderClear(v.renderer);
         v.copy_view();
-        if v.display.show_fps {
-            v.draw_rate();
+        if v.display.overlay > 0 {
+            v.count_frame();
+            v.draw_overlay();
         }
+    });
+    // SAFETY: our renderer.
+    timing::within(Part::Graphics, || unsafe {
         SDL_RenderPresent(v.renderer);
-    }
+    });
     v.follow_cursor();
 }
 
@@ -907,6 +951,11 @@ mod tests {
         assert_eq!(movie_bars(&frame(240, 200..280), 60), 60);
         // A dark top alone is no letterbox.
         assert_eq!(movie_bars(&frame(100, 0..0), 0), 0);
+        // Noise in a bar, and beside the picture, changes nothing.
+        let mut noisy = frame(60, 0..0);
+        noisy[10 * 640..11 * 640].fill(0x14_1414);
+        noisy[58 * 640..59 * 640].fill(0x40_4040);
+        assert_eq!(movie_bars(&noisy, 60), 60);
         // Something in a bar shows the whole frame.
         assert_eq!(movie_bars(&frame(60, 10..20), 60), 0);
     }

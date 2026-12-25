@@ -169,6 +169,10 @@ pub fn yield_now() {
 
 /// `Sleep`: the current thread waits `ms`, the others run meanwhile.
 pub fn sleep(ms: u32) {
+    crate::timing::within(crate::timing::Part::Wait, || sleep_now(ms));
+}
+
+fn sleep_now(ms: u32) {
     if ms == 0 && clock::is_virtual() {
         // Sleep(0) takes a clock step, as a reading does: a loop of them waiting for a thread
         // that sleeps until later must get there.

@@ -147,8 +147,11 @@ pub unsafe fn dispatch(c: *mut Cpu, target: u32) {
         // SAFETY: only `set_call_hook` stores here.
         (std::mem::transmute::<usize, CallHook>(h))(c, target);
     }
-    match lookup(target).or_else(|| imports::resolve(target)) {
-        Some(f) => f(c),
+    if let Some(f) = lookup(target) {
+        return f(c);
+    }
+    match imports::resolve(target) {
+        Some(f) => crate::timing::within(crate::timing::Part::Windows, || f(c)),
         None => {
             (*c).eip = target;
             let esp = (*c).r[ESP];

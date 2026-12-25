@@ -19,6 +19,7 @@ pub mod process;
 pub mod profile;
 pub mod resource;
 pub mod thread;
+pub mod timing;
 pub mod vm;
 pub mod x87;
 

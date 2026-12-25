@@ -190,6 +190,6 @@ pub unsafe fn call_guest(c: *mut Cpu, f: u32, args: &[u32]) -> u32 {
         (*c).push32(a);
     }
     (*c).push32(CALLBACK_RETURN);
-    dispatch(c, f);
+    crate::timing::within(crate::timing::Part::Game, || dispatch(c, f));
     (*c).r[EAX]
 }
