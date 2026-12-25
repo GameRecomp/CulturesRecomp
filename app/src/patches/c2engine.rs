@@ -50,6 +50,10 @@ const APPLY: [u32; 3] = [0x0040_195e, 0x0040_1963, 0x0040_1967];
 const CURRENT: u32 = 0xc;
 const WANTED: u32 = 0x1c;
 const PENDING: u32 = 0x18;
+/// The application's states (its first word) in which its change of resolution lays the
+/// interface out anew: a mission. In the others, the main menu (8) among them, the change would
+/// leave the menu without its buttons; its picture is scaled until a mission starts.
+const LAID_OUT: [u32; 2] = [11, 12];
 /// A window being resized has to rest this long.
 const SETTLE_MS: u64 = 300;
 
@@ -61,7 +65,7 @@ unsafe extern "C" fn follow(c: *mut Cpu) {
     let used = (mem::ld32(app + CURRENT), mem::ld32(app + CURRENT + 4));
     let wanted = rc_platform::game_size().filter(|&(w, h)| {
         // Nothing to follow before the game has a size of its own.
-        used.0 != 0 && (w as u32, h as u32) != used
+        LAID_OUT.contains(&mem::ld32(app)) && used.0 != 0 && (w as u32, h as u32) != used
     });
     let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
     let now = clock::peek_ms();

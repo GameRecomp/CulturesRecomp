@@ -348,8 +348,9 @@ then has each size once. `settings.ini`'s `resolution` (`window x1` to `x3`: the
   size in the application object (`Game.exe` GOG EN: `0x401936`; wanted at +0x1c, depth +0x24, pending +0x18) and a
   function of the main loop (`0x401967`) applies it through `0x4017a7`, which lays a mission's interface out anew.
   A point there notes the window's size once it has rested for 300 ms (`app/src/patches/c2engine.rs`). The check of
-  the mode against the list DirectDraw gave at the start (`0x474e96`) is answered with yes. The main menu is not
-  laid out again **(open)**: it is scaled until a mission starts.
+  the mode against the list DirectDraw gave at the start (`0x474e96`) is answered with yes. Only in a mission (the
+  application's first word 11 or 12): in the main menu (8) the engine's change leaves the menu without its buttons
+  **(open)**, so there the picture is scaled until a mission starts.
 
 ## Fixed pictures and movies on a wide screen
 
