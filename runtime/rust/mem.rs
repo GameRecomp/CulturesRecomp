@@ -14,6 +14,7 @@ pub static rc_mem_base: AtomicPtr<u8> = AtomicPtr::new(std::ptr::null_mut());
 #[no_mangle]
 pub static rc_mem_size: AtomicU64 = AtomicU64::new(0);
 
+#[inline]
 pub fn base() -> *mut u8 {
     rc_mem_base.load(Ordering::Relaxed)
 }
@@ -31,16 +32,19 @@ pub unsafe fn slice<'a>(addr: u32, len: usize) -> &'a mut [u8] {
     std::slice::from_raw_parts_mut(base().add(addr as usize), len)
 }
 
+#[inline]
 pub fn ld8(a: u32) -> u8 {
     // SAFETY: as `ld16`.
     unsafe { base().add(a as usize).read() }
 }
 
+#[inline]
 pub fn st8(a: u32, v: u8) {
     // SAFETY: as `ld16`.
     unsafe { base().add(a as usize).write(v) }
 }
 
+#[inline]
 pub fn st16(a: u32, v: u16) {
     // SAFETY: as `ld16`.
     unsafe { base().add(a as usize).cast::<u16>().write_unaligned(v) }
@@ -56,17 +60,20 @@ pub fn cstr<'a>(a: u32) -> Option<&'a [u8]> {
     Some(unsafe { std::ffi::CStr::from_ptr(base().add(a as usize).cast()) }.to_bytes())
 }
 
+#[inline]
 pub fn ld16(a: u32) -> u16 {
     // SAFETY: guest memory the caller's addresses lie in; a page not committed faults, as on
     // the original system.
     unsafe { base().add(a as usize).cast::<u16>().read_unaligned() }
 }
 
+#[inline]
 pub fn ld32(a: u32) -> u32 {
     // SAFETY: as `ld16`.
     unsafe { base().add(a as usize).cast::<u32>().read_unaligned() }
 }
 
+#[inline]
 pub fn st32(a: u32, v: u32) {
     // SAFETY: as `ld16`.
     unsafe { base().add(a as usize).cast::<u32>().write_unaligned(v) }

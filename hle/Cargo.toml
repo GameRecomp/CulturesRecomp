@@ -15,6 +15,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 rc-runtime = { path = "../runtime" }
+rc-mpeg = { path = "../mpeg" }
 
 # Unsafe code is what this crate is for (guest memory, the platform's C interface).
 [lints.rust]

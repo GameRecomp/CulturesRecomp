@@ -8,10 +8,13 @@ pub mod api;
 mod c;
 
 pub mod advapi32;
+pub mod ddraw;
 pub mod dinput;
 pub mod dmusic;
 pub mod dplay;
+pub mod dshow;
 pub mod dsound;
+pub mod frames;
 pub mod kernel32;
 pub mod mss32;
 pub mod shell32;

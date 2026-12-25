@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 add_library(rc_hle STATIC
     modules.c
-    dshow/dshow.c
     user32/user32.c
     user32/window.c
     user32/input.c
@@ -18,9 +17,6 @@ add_library(rc_hle STATIC
     gdi32/draw.c
     gdi32/region.c
     gdi32/palette.c
-    ddraw/ddraw.c
-    ddraw/d3d.c
-    frames.c
 )
-target_include_directories(rc_hle PUBLIC include PRIVATE . "${PROJECT_SOURCE_DIR}/third_party/pl_mpeg")
+target_include_directories(rc_hle PUBLIC include PRIVATE .)
 target_link_libraries(rc_hle PUBLIC rc_runtime rc_platform)

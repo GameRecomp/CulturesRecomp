@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "2"
-members = ["recomp/crates/*", "runtime", "hle"]
+members = ["recomp/crates/*", "runtime", "hle", "mpeg"]
 
 [workspace.package]
 version = "0.0.1"
@@ -40,3 +40,6 @@ debug = 1
 inherits = "release"
 debug = false
 strip = true
+
+[profile.release.package.rc-hle]
+codegen-units = 4

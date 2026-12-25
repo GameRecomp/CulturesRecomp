@@ -135,3 +135,8 @@ pub fn wide(a: u32, cap: usize) -> Vec<u8> {
 pub fn register_class(clsid: &std::ffi::CStr, create: crate::c::ComCreate) {
     crate::kernel32::ole32::register_class(clsid.to_bytes(), create);
 }
+
+/// Leave the process, as `ExitProcess`.
+pub fn rc_exit(code: u32) -> ! {
+    process::exit(code)
+}

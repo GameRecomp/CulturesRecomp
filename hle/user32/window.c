@@ -29,6 +29,9 @@
 #include "rc/thread.h"
 #include "rc/vm.h"
 #include "ddraw/ddraw.h"
+
+/* rust/frames.rs: screenshots and scripted input after a frame. */
+void rc_present_hook(unsigned frame);
 #include "user32.h"
 
 #define U32 "USER32.dll"

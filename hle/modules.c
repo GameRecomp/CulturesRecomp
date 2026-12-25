@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: MIT */
-#include "ddraw/ddraw.h"
-#include "dshow/dshow.h"
 #include "gdi32/gdi32.h"
 #include "rc/hle_modules.h"
 #include "comctl32/comctl32.h"
@@ -29,14 +27,6 @@ void rc_hle_gdi32(void)
     rc_register_imports(rc_gdi32_text, rc_gdi32_text_count);
     rc_register_imports(rc_gdi32_palette, rc_gdi32_palette_count);
 }
-
-void rc_hle_ddraw(void)
-{
-    rc_register_imports(rc_ddraw_defs, rc_ddraw_count);
-    rc_register_imports(rc_d3d_defs, rc_d3d_count);
-}
-
-void rc_hle_dshow(void) { rc_dshow_init(); }
 
 void rc_hle_all(void)
 {

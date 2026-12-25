@@ -70,7 +70,7 @@ hle/                       TropicoRecomp's kernel32/user32/gdi32/ddraw/mss32/win
 platform/                  SDL3 (+ttf, mixer) and null backends
 games/<id>/                game.toml + CMakeLists.txt (rc_add_game → cultures-<id>)
 cmake/                     lift.cmake, game_main.c.in
-third_party/               vendored code under its own licence (pl_mpeg), see its README
+mpeg/                      MPEG-1 video and MP2 audio decoder for the movies (crate rc-mpeg, a port of pl_mpeg)
 tools/                     audit.sh, hooks/ (pre-commit, commit-msg), dev-extract.sh, difftest/ (ref32.c, harness.c)
 web/                       the converter site and the browser player (tools/build-web)
 android/                   the Android shell's manifest and activity (tools/build-android)

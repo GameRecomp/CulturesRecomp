@@ -636,6 +636,7 @@ dependencies = [
 name = "rc-hle"
 version = "0.0.1"
 dependencies = [
+ "rc-mpeg",
  "rc-runtime",
 ]
 
@@ -660,6 +661,10 @@ dependencies = [
  "flate2",
  "sha1",
 ]
+
+[[package]]
+name = "rc-mpeg"
+version = "0.0.1"
 
 [[package]]
 name = "rc-pe"
