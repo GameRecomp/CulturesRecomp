@@ -225,10 +225,13 @@ pub struct Compiled {
 
 /// A compiler for one target. Cheap to share between threads by
 /// reference; [`Compiler::compile`] keeps no state between functions.
+#[derive(Clone)]
 pub struct Compiler {
     isa: OwnedTargetIsa,
     target: Target,
     opts: Options,
+    /// Which flags the program's functions hand back; without it, all of them.
+    flags: Option<std::sync::Arc<rc_ir::flags::FlagUse>>,
 }
 
 impl std::fmt::Debug for Compiler {
@@ -257,11 +260,23 @@ impl Compiler {
             .map_err(|e| err(&e))?
             .finish(settings::Flags::new(b))
             .map_err(|e| err(&e))?;
-        Ok(Compiler { isa, target, opts })
+        Ok(Compiler {
+            isa,
+            target,
+            opts,
+            flags: None,
+        })
     }
 
     pub fn target(&self) -> Target {
         self.target
+    }
+
+    /// Store and reload only the flags the program reads (`rc_ir::flags::analyze` of all the
+    /// functions that will be compiled).
+    pub fn with_flag_use(mut self, flags: rc_ir::flags::FlagUse) -> Compiler {
+        self.flags = Some(std::sync::Arc::new(flags));
+        self
     }
 
     /// Compile one function. `entries` are all function entries of the
@@ -278,6 +293,9 @@ impl Compiler {
         {
             let b = FunctionBuilder::new(&mut func, &mut fctx);
             let mut e = Emitter::new(b, f, entries, self.opts, ptr, cc, sig, &mut traps);
+            if let Some(u) = &self.flags {
+                e.analyzed(u.clone());
+            }
             e.function();
             e.b.seal_all_blocks();
             e.b.finalize(self.isa.frontend_config());
@@ -329,6 +347,11 @@ impl Compiler {
     }
 }
 
+/// Without an analysis: all flags cross returns, or none.
+fn unanalyzed(opts: Options) -> u8 {
+    if opts.flags_at_return { ALL_FLAGS } else { 0 }
+}
+
 fn ty(w: W) -> Type {
     match w {
         W::B8 => types::I8,
@@ -338,7 +361,7 @@ fn ty(w: W) -> Type {
     }
 }
 
-const FLAGS: [Flag; 6] = [Flag::Cf, Flag::Pf, Flag::Af, Flag::Zf, Flag::Sf, Flag::Of];
+use rc_ir::flags::{ALL as ALL_FLAGS, FLAGS};
 
 fn flag_index(f: Flag) -> Option<usize> {
     FLAGS.iter().position(|&x| x == f)
@@ -349,6 +372,11 @@ struct Emitter<'a, 'b> {
     f: &'a Function,
     entries: &'a BTreeSet<u32>,
     opts: Options,
+    /// The program's flag analysis, and from it what this function hands back and what may be
+    /// read after its indirect calls.
+    flag_use: Option<std::sync::Arc<rc_ir::flags::FlagUse>>,
+    returned: u8,
+    after_indirect: u8,
     ptr: Type,
     cc: CallConv,
     lifted_sig: Signature,
@@ -401,6 +429,9 @@ impl<'a, 'b> Emitter<'a, 'b> {
             f,
             entries,
             opts,
+            flag_use: None,
+            returned: unanalyzed(opts),
+            after_indirect: unanalyzed(opts),
             ptr,
             cc,
             lifted_sig,
@@ -423,7 +454,21 @@ impl<'a, 'b> Emitter<'a, 'b> {
 
     // ---- state in `c` ----
 
-    fn load_state(&mut self, flags: bool) {
+    fn analyzed(&mut self, u: std::sync::Arc<rc_ir::flags::FlagUse>) {
+        self.returned = u.returned(self.f.addr);
+        self.after_indirect = u.after_indirect();
+        self.flag_use = Some(u);
+    }
+
+    /// The flags `function` hands back.
+    fn returned_by(&self, function: u32) -> u8 {
+        match &self.flag_use {
+            Some(u) => u.returned(function),
+            None => unanalyzed(self.opts),
+        }
+    }
+
+    fn load_state(&mut self, flags: u8) {
         let t = MemFlagsData::trusted();
         for i in 0..8 {
             let v = self
@@ -440,8 +485,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.def_var(var, v);
             }
         }
-        if flags {
-            for i in 0..6 {
+        for i in 0..6 {
+            if flags & (1 << i) != 0 {
                 let v = self
                     .b
                     .ins()
@@ -451,7 +496,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
         }
     }
 
-    fn spill(&mut self, flags: bool) {
+    fn spill(&mut self, flags: u8) {
         let t = MemFlagsData::trusted();
         for i in 0..8 {
             let v = self.b.use_var(self.regs[i]);
@@ -464,8 +509,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.ins().store(t, v, self.c, layout::MM + 8 * n as i32);
             }
         }
-        if flags {
-            for i in 0..6 {
+        for i in 0..6 {
+            if flags & (1 << i) != 0 {
                 let v = self.b.use_var(self.flags[i]);
                 self.b.ins().store(t, v, self.c, layout::FLAGS + i as i32);
             }
@@ -750,7 +795,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
     }
 
     fn trap(&mut self, addr: u32, kind: u32, arg: u32) {
-        self.spill(true);
+        self.spill(0);
         let a = self.c32(addr);
         let k = self.c32(kind);
         let x = self.c32(arg);
@@ -771,7 +816,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             self.b.ins().jump(blk, &[]);
             self.dead();
         } else if self.entries.contains(&t) {
-            self.spill(true);
+            self.spill(self.returned);
             let fr = self.func_ref(t);
             let c = self.c;
             self.b.ins().call(fr, &[c]);
@@ -1108,7 +1153,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.switch_to_block(cont);
             }
             S::Helper(h) => {
-                self.spill(false);
+                self.spill(0);
                 match h {
                     Helper::Cpuid => self.helper(helper::CPUID, &[], false),
                     Helper::Rdtsc => self.helper(helper::RDTSC, &[], false),
@@ -1117,7 +1162,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
                         self.helper(helper::STRING, &[code], false)
                     }
                 };
-                self.load_state(false);
+                self.load_state(0);
             }
             S::Fpu(op) => {
                 let (code, arg) = fpu::encode(op);
@@ -1129,10 +1174,10 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.helper(helper::FPU, &[code, arg], false);
             }
             S::Point(at) => {
-                self.spill(true);
+                self.spill(ALL_FLAGS);
                 let a = self.c32(*at);
                 self.helper(helper::POINT, &[a], false);
-                self.load_state(true);
+                self.load_state(ALL_FLAGS);
             }
             S::Trap(why) => {
                 let n = self.trap_no;
@@ -1151,7 +1196,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             let blk = self.b.create_block();
             self.blocks.insert(ins.addr, blk);
         }
-        self.load_state(true);
+        self.load_state(ALL_FLAGS);
         // The entry, which need not be the lowest instruction: discovery gives a function the
         // shared tail it jumps back to, below its entry (as the C back end's `goto`).
         let start = if self.blocks.contains_key(&f.addr) {
@@ -1192,11 +1237,12 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 Term::Call { target, ret } => {
                     if self.entries.contains(target) {
                         self.push_ret(*ret);
-                        self.spill(false);
+                        self.spill(0);
                         let fr = self.func_ref(*target);
                         let c = self.c;
                         self.b.ins().call(fr, &[c]);
-                        self.load_state(self.opts.flags_at_return);
+                        let back = self.returned_by(*target);
+                        self.load_state(back);
                     } else {
                         self.trap(ins.addr, trap::CALL, *target);
                     }
@@ -1205,22 +1251,23 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 Term::CallIndirect { target, ret } => {
                     let t = self.exact(target, W::B32);
                     self.push_ret(*ret);
-                    self.spill(false);
+                    self.spill(0);
                     self.helper(helper::DISPATCH, &[t], false);
-                    self.load_state(self.opts.flags_at_return);
+                    let back = self.after_indirect;
+                    self.load_state(back);
                     self.fall(next, next_emitted, ins.addr);
                 }
                 Term::Ret(n) => {
                     let esp = self.b.use_var(self.regs[4]);
                     let esp = self.b.ins().iadd_imm_s(esp, 4 + i64::from(*n));
                     self.b.def_var(self.regs[4], esp);
-                    self.spill(self.opts.flags_at_return);
+                    self.spill(self.returned);
                     self.b.ins().return_(&[]);
                     self.dead();
                 }
                 Term::JumpIndirect(t) => {
                     let t = self.exact(t, W::B32);
-                    self.spill(true);
+                    self.spill(self.returned);
                     self.helper(helper::DISPATCH, &[t], false);
                     self.b.ins().return_(&[]);
                     self.dead();

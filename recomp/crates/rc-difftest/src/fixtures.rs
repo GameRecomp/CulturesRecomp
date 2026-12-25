@@ -95,6 +95,48 @@ fn branches(name: &str, set: fn(&mut CodeAssembler) -> Result<(), IcedError>) ->
     fixture(name, code, close_operands, 0x0010)
 }
 
+/// Flags handed back by functions, as hand-written code does: after a direct call, through a
+/// function that only passes them on, after an indirect call and after a tail call. edi
+/// collects which jumps were not taken.
+fn returned_flags() -> Instance {
+    let code = assemble(|a, labels| {
+        let mut compare = a.create_label();
+        let mut relay = a.create_label();
+        let mut tail = a.create_label();
+        a.mov(edi, 0)?;
+        a.call(compare)?;
+        a.adc(edi, 0)?;
+        let mut over = a.create_label();
+        a.call(relay)?;
+        a.je(over)?;
+        a.lea(edi, ptr(edi + 2))?;
+        a.set_label(&mut over)?;
+        // The address of `compare`, from the pass before.
+        a.mov(ebp, labels.first().copied().unwrap_or(0))?;
+        let mut over = a.create_label();
+        a.call(ebp)?;
+        a.jl(over)?;
+        a.lea(edi, ptr(edi + 4))?;
+        a.set_label(&mut over)?;
+        let mut over = a.create_label();
+        a.call(tail)?;
+        a.js(over)?;
+        a.lea(edi, ptr(edi + 8))?;
+        a.set_label(&mut over)?;
+        a.ret()?;
+        a.set_label(&mut compare)?;
+        a.cmp(eax, edx)?;
+        a.ret()?;
+        a.set_label(&mut relay)?;
+        a.call(compare)?;
+        a.ret()?;
+        a.set_label(&mut tail)?;
+        a.jmp(compare)?;
+        Ok(vec![compare])
+    });
+    fixture("returned-flags", code, close_operands, 0)
+}
+
 pub fn instances() -> Vec<Instance> {
     let mut v = vec![
         branches("cmp8", |a| a.cmp(al, dl)),
@@ -110,6 +152,7 @@ pub fn instances() -> Vec<Instance> {
         branches("add", |a| a.add(al, dl)),
         branches("dec", |a| a.dec(ecx)),
         branches("decmem", |a| a.dec(byte_ptr(esi))),
+        returned_flags(),
     ];
 
     // A counted loop with carries.

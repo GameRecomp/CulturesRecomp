@@ -288,6 +288,11 @@ fn fuse(l: &Loaded, functions: &mut [rc_ir::Function]) {
     }
 }
 
+/// Which flags the program's functions hand back (nothing outside it reads them).
+pub fn flag_use(p: &Program) -> rc_ir::flags::FlagUse {
+    rc_ir::flags::analyze(&p.functions, &BTreeSet::new())
+}
+
 /// The game and variant of an install, by the hash of an executable (the main one first; DLLs
 /// only as a last resort: the same `binkw32.dll` ships with several games). `file(name)` returns
 /// a file of the install (any case) or None.

@@ -11,6 +11,8 @@
 //! the arithmetic flags as 0/1 values, guest memory, and the base of the
 //! `fs` segment.
 
+pub mod flags;
+
 /// Width of a value in bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum W {

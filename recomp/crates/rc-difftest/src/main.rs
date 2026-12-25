@@ -157,6 +157,9 @@ fn real_main() -> Result<bool, String> {
             wasm_bundle.extend_from_slice(&module);
         }
         if let Some(cc) = &compiler {
+            // As the programs are built; the start may be read by anything.
+            let flags = rc_ir::flags::analyze(&funcs, &[CODE].into());
+            let cc = cc.clone().with_flag_use(flags);
             let compiled = funcs
                 .iter()
                 .map(|f| cc.compile(f, &entries))

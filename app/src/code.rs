@@ -98,7 +98,9 @@ mod compiled {
     /// Compile a program for this machine, on all its cores.
     fn compile(p: &Program) -> Result<Vec<u8>, String> {
         let target = Target::host().ok_or("no native code for this machine")?;
-        let compiler = Compiler::new(target, Options::default()).map_err(|e| e.to_string())?;
+        let compiler = Compiler::new(target, Options::default())
+            .map_err(|e| e.to_string())?
+            .with_flag_use(lift::flag_use(p));
         let entries: BTreeSet<u32> = p.functions.iter().map(|f| f.addr).collect();
         let n = p.functions.len();
         let threads = std::thread::available_parallelism().map_or(1, |t| t.get());
