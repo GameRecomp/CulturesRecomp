@@ -9,7 +9,7 @@
 //! The mixer has no devices, so code that would set the volume through it does without.
 
 use crate::api::*;
-use crate::c;
+use crate::host;
 use rc_runtime::hostfs;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -77,8 +77,8 @@ struct Cd {
     paused: bool,
     /// 0: no notification pending.
     notify_hwnd: u32,
-    sound: *mut c::Sound,
-    track: *mut c::Track,
+    sound: *mut host::Sound,
+    track: *mut host::Track,
 }
 
 // SAFETY: the platform's handles, used by one guest thread at a time.
@@ -108,10 +108,10 @@ fn track_path(n: usize) -> Option<std::path::PathBuf> {
     })
 }
 
-fn load_track(n: usize) -> *mut c::Sound {
+fn load_track(n: usize) -> *mut host::Sound {
     match track_path(n).and_then(|p| std::fs::read(p).ok()) {
         // SAFETY: the platform copies the data.
-        Some(d) => unsafe { c::rc_sound_load(d.as_ptr().cast(), d.len()) },
+        Some(d) => host::sound_load(&d),
         None => std::ptr::null_mut(),
     }
 }
@@ -129,8 +129,8 @@ impl Cd {
             } else {
                 // SAFETY: a sound just loaded, freed once.
                 unsafe {
-                    let ms = c::rc_sound_ms(s);
-                    c::rc_sound_free(s);
+                    let ms = host::sound_ms(s);
+                    host::sound_free(s);
                     ms
                 }
             };
@@ -154,7 +154,7 @@ impl Cd {
             self.present[1] = true;
             self.length[1] = 1; // the data track
                                 // SAFETY: no requirements.
-            unsafe { c::rc_audio_open(44100, 2) };
+            host::audio_open(44100, 2);
         }
     }
 
@@ -162,10 +162,10 @@ impl Cd {
         // SAFETY: the platform's handles, the sound freed once.
         unsafe {
             if !self.track.is_null() {
-                c::rc_track_stop(self.track);
+                host::track_stop(self.track);
             }
             if !self.sound.is_null() {
-                c::rc_sound_free(self.sound);
+                host::sound_free(self.sound);
                 self.sound = std::ptr::null_mut();
             }
         }
@@ -181,17 +181,17 @@ impl Cd {
         // SAFETY: the platform's handles.
         unsafe {
             if self.track.is_null() {
-                self.track = c::rc_track_new();
+                self.track = host::track_new();
             }
             self.sound = load_track(n);
             if self.track.is_null()
                 || self.sound.is_null()
-                || !c::rc_track_play(self.track, self.sound, 1)
+                || !host::track_play(self.track, self.sound, 1)
             {
                 self.stop();
                 return false;
             }
-            c::rc_track_gain(self.track, 1.0);
+            host::track_gain(self.track, 1.0);
         }
         self.current = n;
         true
@@ -200,7 +200,7 @@ impl Cd {
     fn pause(&mut self, paused: bool) {
         if self.current != 0 && !self.track.is_null() {
             // SAFETY: the platform's handle.
-            unsafe { c::rc_track_pause(self.track, paused) };
+            unsafe { host::track_pause(self.track, paused) };
             self.paused = paused;
         }
     }
@@ -361,7 +361,7 @@ impl Cd {
 unsafe extern "C" fn poll(_cpu: *mut Cpu) {
     let hwnd = {
         let mut cd = lock(&CD);
-        if cd.current == 0 || cd.paused || (!cd.track.is_null() && c::rc_track_playing(cd.track)) {
+        if cd.current == 0 || cd.paused || (!cd.track.is_null() && host::track_playing(cd.track)) {
             return;
         }
         let next = cd.current + 1;

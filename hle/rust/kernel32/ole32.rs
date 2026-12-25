@@ -4,7 +4,7 @@
 //! sees on a PC without the component) and logs which class was asked for.
 
 use crate::api::*;
-use crate::c::ComCreate;
+use crate::host::ComCreate;
 use rc_runtime::clock;
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

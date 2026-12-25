@@ -152,7 +152,7 @@ pub fn wide(a: u32, cap: usize) -> Vec<u8> {
 }
 
 /// Make a COM class available to `CoCreateInstance`; `clsid` as "{XXXXXXXX-...}" in capitals.
-pub fn register_class(clsid: &std::ffi::CStr, create: crate::c::ComCreate) {
+pub fn register_class(clsid: &std::ffi::CStr, create: crate::host::ComCreate) {
     crate::kernel32::ole32::register_class(clsid.to_bytes(), create);
 }
 

@@ -1,16 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * Runs test cases as lifted code: the counterpart of ref32.c. The generator
- * writes cases.c with one lifted program per test instance and the table
- * `rc_programs`; this harness reads the same input as the reference runner
- * and writes output in the same format.
- *
- * Built with RC_NATIVE_HARNESS, it runs the native back end's code instead:
- * the programs come from a bundle of blobs named on the command line
- * (u32 count, then per program u32 size and the blob). Built with
- * Emscripten and RC_NATIVE_HARNESS (run by Node), the bundle holds
- * WebAssembly modules from rc-emit-wasm, instantiated here against the
- * harness's memory and function table as the web shell does.
+ * Runs test cases as lifted code: the counterpart of ref32.c. The programs are the native back
+ * end's, from a bundle of blobs named on the command line (u32 count, then per program u32 size
+ * and the blob); this harness reads the same input as the reference runner and writes output in
+ * the same format. Built with Emscripten (run by Node), the bundle holds WebAssembly modules from
+ * rc-emit-wasm, instantiated here against the harness's memory and function table as the web shell
+ * does.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -18,9 +13,7 @@
 #include <string.h>
 
 #include "case.h"
-#include "rc/dispatch.h"
-#include "rc/lifted.h"
-#include "rc/native.h"
+#include "rt.h"
 
 typedef struct rc_program {
     rc_fn entry;
@@ -28,7 +21,7 @@ typedef struct rc_program {
     uint32_t count;
 } rc_program;
 
-#if defined(RC_NATIVE_HARNESS) && defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 
 /* Instantiate the module `bytes`; returns its first table slot and sets
@@ -54,7 +47,6 @@ EM_JS(uint32_t, instantiate, (const uint8_t *bytes, uint32_t len, const uint32_t
 });
 #endif
 
-#if defined(RC_NATIVE_HARNESS)
 static rc_program *rc_programs;
 static uint32_t rc_program_count;
 
@@ -105,24 +97,15 @@ static int load_bundle(const char *path)
     fclose(f);
     return 1;
 }
-#else
-extern const rc_program rc_programs[];
-extern const uint32_t rc_program_count;
-#endif
 
 static rc_case_in in;
 static rc_case_out out;
 
 int main(int argc, char **argv)
 {
-#if defined(RC_NATIVE_HARNESS)
     if (argc < 2 || !load_bundle(argv[1])) {
         return 2;
     }
-#else
-    (void)argc;
-    (void)argv;
-#endif
     if (!rc_mem_reserve(UINT64_C(1) << 32) || !rc_mem_commit(RC_CASE_CODE, RC_CASE_CODE_MAX) ||
         !rc_mem_commit(RC_CASE_WINDOW, RC_CASE_WINDOW_SIZE)) {
         fprintf(stderr, "harness: cannot set up guest memory\n");

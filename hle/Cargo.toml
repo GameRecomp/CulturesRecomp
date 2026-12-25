@@ -10,12 +10,11 @@ publish.workspace = true
 
 [lib]
 path = "rust/lib.rs"
-# With the runtime in it, linked by the C code that is left (runtime/CMakeLists.txt).
-crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 rc-runtime = { path = "../runtime" }
 rc-mpeg = { path = "../mpeg" }
+rc-platform = { path = "../platform" }
 
 # Unsafe code is what this crate is for (guest memory, the platform's C interface).
 [lints.rust]

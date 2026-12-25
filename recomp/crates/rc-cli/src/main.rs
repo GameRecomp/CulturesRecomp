@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! `recomp`: the Cultures recompiler command line.
 //!
-//! Commands: `identify`, `info`, `list`, `extract`, `discover`, `codediff`, `lift`, `convert`.
+//! Commands: `identify`, `info`, `list`, `extract`, `discover`, `codediff`, `lift`.
+//! The games themselves are played with `cultures` (app/).
 
-mod convert;
 mod discover;
 mod lift;
 mod media;
 mod native;
-mod package;
 
 use rc_manifest::{Catalog, Hit};
 use std::collections::BTreeMap;
@@ -39,27 +38,12 @@ USAGE:
                                             the heuristics against them
     recomp codediff [--games DIR] [--verbose] FILE_A FILE_B
                                             compare two builds function by function
-    recomp lift [--games DIR] [--out DIR] [--set FILE] [--base ADDR] [--comments] [--verbose]
-                FILE_OR_FOLDER...
-                                            discover, lift every function and write C (default:
-                                            generated/<game>/<binary>-<variant>/, plus the
-                                            game's set.c); a folder: every binary in it the
-                                            manifest lifts. Writes only files that changed;
-                                            --set FILE also writes a set of just these
-                                            binaries (one build target's); --comments puts
-                                            each instruction above its C
-    recomp convert [--games DIR] [--preset NAME] [--force] MEDIA_OR_FOLDER
-                                            in one step: unpack (if needed), lift every binary
-                                            the manifest lifts, build the game (CMake preset,
-                                            default: release) into out/<game>/ with play.sh
-    recomp convert --system SYSTEM [--templates DIR] [-o FILE] INSTALLER_OR_ZIP
-    recomp convert --template TEMPLATE.zip -o FILE INSTALLER_OR_ZIP
-                                            without a compiler, as the converter page: the
-                                            game's code compiled to native code into its shell
-                                            template for SYSTEM (windows, linux, macos,
-                                            android; from DIR, by default templates/ beside
-                                            recomp), with the game's files: <Game>-SYSTEM.zip
-                                            (.apk for android) in the current folder
+    recomp lift [--games DIR] [--out DIR] [--native TARGETS] FILE_OR_FOLDER...
+                                            compile the lifted programs to native code, as
+                                            `cultures` does for this machine (TARGETS: host,
+                                            x86_64-sysv, x86_64-windows, arm64-linux,
+                                            arm64-apple, wasm; default: host) into
+                                            generated/<game>/native/
     recomp help | --help
     recomp version | --version
 
@@ -87,14 +71,7 @@ struct Opts {
     write: bool,
     verbose: bool,
     no_relocs: bool,
-    comments: bool,
-    preset: Option<String>,
-    set: Option<PathBuf>,
     native: Vec<String>,
-    system: Option<String>,
-    shell: Option<PathBuf>,
-    template: Option<PathBuf>,
-    templates: Option<PathBuf>,
     paths: Vec<PathBuf>,
 }
 
@@ -118,14 +95,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         write: true,
         verbose: false,
         no_relocs: false,
-        comments: false,
-        preset: None,
-        set: None,
         native: Vec::new(),
-        system: None,
-        shell: None,
-        template: None,
-        templates: None,
         paths: Vec::new(),
     };
     let mut it = args.iter();
@@ -141,15 +111,6 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--no-write" => o.write = false,
             "--no-relocs" => o.no_relocs = true,
             "--verbose" | "-v" => o.verbose = true,
-            "--comments" => o.comments = true,
-            "--preset" => o.preset = Some(it.next().ok_or("--preset needs a name")?.clone()),
-            "--set" => o.set = Some(it.next().ok_or("--set needs a file")?.into()),
-            "--system" => o.system = Some(it.next().ok_or("--system needs a system")?.clone()),
-            "--shell" => o.shell = Some(it.next().ok_or("--shell needs a file")?.into()),
-            "--templates" => {
-                o.templates = Some(it.next().ok_or("--templates needs a folder")?.into())
-            }
-            "--template" => o.template = Some(it.next().ok_or("--template needs a file")?.into()),
             "--native" => {
                 let t = it
                     .next()
@@ -197,76 +158,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             )
         }
         "lift" => {
-            let o = parse_opts(rest)?;
-            if !o.native.is_empty() {
-                return native::lift_native(&o.games, &o.paths, &o.native, o.out.as_deref());
+            let mut o = parse_opts(rest)?;
+            if o.native.is_empty() {
+                o.native = vec!["host".into()];
             }
-            lift::lift(
-                &lift::LiftOpts {
-                    games: &o.games,
-                    out: o.out.as_deref(),
-                    set: o.set.as_deref(),
-                    base: o.base,
-                    comments: o.comments,
-                    verbose: o.verbose,
-                },
-                &o.paths,
-            )
-        }
-        "verify-apk" => {
-            let o = parse_opts(rest)?;
-            let [apk] = o.paths.as_slice() else {
-                return Err("verify-apk needs one APK".into());
-            };
-            let mut f = std::fs::File::open(apk).map_err(|e| format!("{}: {e}", apk.display()))?;
-            rc_convert::apk::verify(&mut f)?;
-            println!("{}: the APK signature (v2) is valid", apk.display());
-            Ok(ExitCode::SUCCESS)
-        }
-        "template" => {
-            let o = parse_opts(rest)?;
-            let game = o.game.as_deref().ok_or("template needs --game ID")?;
-            let system = o
-                .system
-                .as_deref()
-                .ok_or("template needs --system SYSTEM")?;
-            let shell = o.shell.as_deref().ok_or("template needs --shell PROGRAM")?;
-            let out = o.out.as_deref().ok_or("template needs --out FILE")?;
-            package::template(game, system, shell, out)
-        }
-        "package" => {
-            let o = parse_opts(rest)?;
-            let tpl = o
-                .template
-                .as_deref()
-                .ok_or("package needs --template FILE")?;
-            let [install] = o.paths.as_slice() else {
-                return Err("package needs one install folder".into());
-            };
-            package::package(&o.games, tpl, o.out.as_deref(), install)
-        }
-        "convert" => {
-            let o = parse_opts(rest)?;
-            if o.system.is_some() || o.template.is_some() {
-                let [media] = o.paths.as_slice() else {
-                    return Err("convert needs exactly one installer or zip".into());
-                };
-                return package::convert_package(
-                    media,
-                    o.system.as_deref(),
-                    o.templates.as_deref(),
-                    o.template.as_deref(),
-                    o.out.as_deref(),
-                );
-            }
-            convert::convert(
-                &convert::ConvertOpts {
-                    games: &o.games,
-                    preset: o.preset.as_deref().unwrap_or("release"),
-                    force: o.force,
-                },
-                &o.paths,
-            )
+            native::lift_native(&o.games, &o.paths, &o.native, o.out.as_deref())
         }
         "codediff" => {
             let o = parse_opts(rest)?;

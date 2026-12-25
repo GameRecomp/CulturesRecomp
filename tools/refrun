@@ -1,33 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Reference runs: every game, scripted on the virtual clock, with screenshots at fixed frames.
-#   tools/refrun OUT [BINDIR]    BINDIR holds <game>/cultures-<game> (default build/dev/games)
-#   NATIVE=1 runs the Cranelift code of `recomp lift --native host` (for programs built without C code).
+#   tools/refrun OUT [PROGRAM]    (default target/release/cultures: cargo build --release)
 # The screenshots show the games: OUT stays local (build/).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(realpath -m "$1")
-bin=$(realpath "${2:-build/dev/games}")
+bin=$(realpath "${2:-target/release/cultures}")
+export CULTURES_HOME="${CULTURES_HOME:-$PWD/build/cultures-home}"
 mkdir -p "$out"
 # Escape every 100 frames skips the movies and splash screens.
 : > "$out/input.txt"
 for f in $(seq 100 100 800); do
     printf '%d key 27\n%d keyup 27\n' "$f" $((f + 2)) >> "$out/input.txt"
 done
-for g in cultures1:gog-en:cultures.exe cultures2:gog-en:cultures2.exe northland:gog-en:game.exe \
-    eighthwonder:gog-en:game.exe saga:retail-de:gamesaga.exe; do
-    IFS=: read -r n variant exe <<< "$g"
-    blob=
-    if [ -n "${NATIVE:-}" ]; then
-        blob=$PWD/generated/$n/native/$exe-$variant/code-x86_64-sysv.bin
-    fi
+for g in cultures1:gog-en cultures2:gog-en northland:gog-en eighthwonder:gog-en saga:retail-de; do
+    IFS=: read -r n variant <<< "$g"
     shots=
     for f in 150 300 600 900 1200; do shots+="$f:$out/$n-$f.bmp,"; done
     rm -rf "$out/$n.user"
     status=0
-    SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual RC_NATIVE="$blob" \
+    SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual \
         RC_INPUT="$out/input.txt" RC_SCREENSHOT="${shots%,}" RC_FRAMES=1201 \
-        timeout 600 "$bin/$n/cultures-$n" --game-dir "orig/$n/$variant" --user-dir "$out/$n.user" > "$out/$n.log" 2>&1 || status=$?
+        timeout 600 "$bin" --game-dir "orig/$n/$variant" --user-dir "$out/$n.user" > "$out/$n.log" 2>&1 || status=$?
     echo "$n exit=$status"
 done
 (cd "$out" && sha256sum ./*.bmp > shots.sha256)

@@ -11,7 +11,9 @@
 
 use super::{dialog, paint, resources, window, *};
 use crate::api::*;
-use crate::c::{self, Event, EV_FOCUS, EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT, EV_WHEEL};
+use crate::host::{
+    self, Event, EV_FOCUS, EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT, EV_WHEEL,
+};
 use rc_runtime::{clock, imports, thread};
 use std::collections::VecDeque;
 
@@ -205,11 +207,7 @@ fn next_event() -> Option<Event> {
     if let Some(e) = state().injected.pop_front() {
         return Some(e);
     }
-    let mut e = Event::default();
-    // SAFETY: an event to fill.
-    if !unsafe { c::rc_plat_poll(&mut e) } {
-        return None;
-    }
+    let e = host::poll()?;
     // SAFETY: an event of the platform.
     unsafe { crate::frames::rc_record_event(&e) };
     Some(e)

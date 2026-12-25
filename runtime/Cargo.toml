@@ -10,8 +10,6 @@ publish.workspace = true
 
 [lib]
 path = "rust/lib.rs"
-# The C modules that are still left link it (runtime/CMakeLists.txt).
-crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 libm = "0.2"

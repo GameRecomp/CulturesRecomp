@@ -10,7 +10,7 @@
 //! COM objects: a guest block with the vtable and the host object's index.
 
 use crate::api::*;
-use crate::c;
+use crate::host;
 use rc_runtime::clock;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -202,9 +202,9 @@ impl Input {
         }
     }
 
-    fn event(&mut self, e: &c::Event) {
+    fn event(&mut self, e: &host::Event) {
         match e.kind {
-            c::EV_KEY => {
+            host::EV_KEY => {
                 let dik = (e.scancode & 0x7f) as u32 | if e.extended != 0 { 0x80 } else { 0 };
                 if dik == 0 || e.repeat != 0 {
                     return;
@@ -215,7 +215,7 @@ impl Input {
                     self.push(Kind::Keyboard, dik, v.into());
                 }
             }
-            c::EV_MOUSE_MOVE => {
+            host::EV_MOUSE_MOVE => {
                 if let Some((x, y)) = self.last {
                     let (dx, dy) = (e.x - x, e.y - y);
                     self.mouse[0] += dx;
@@ -229,7 +229,7 @@ impl Input {
                 }
                 self.last = Some((e.x, e.y));
             }
-            c::EV_MOUSE_BUTTON => {
+            host::EV_MOUSE_BUTTON => {
                 let b = match e.button {
                     1 => 0,
                     2 => 1,
@@ -240,11 +240,11 @@ impl Input {
                 let data = self.buttons[b].into();
                 self.push(Kind::Mouse, 12 + b as u32, data);
             }
-            c::EV_WHEEL => {
+            host::EV_WHEEL => {
                 self.mouse[2] += e.delta;
                 self.push(Kind::Mouse, 8, e.delta as u32);
             }
-            c::EV_FOCUS if e.down == 0 => {
+            host::EV_FOCUS if e.down == 0 => {
                 self.keyboard = [0; 256];
                 self.buttons = [0; 4];
             }
@@ -253,7 +253,7 @@ impl Input {
     }
 }
 
-unsafe extern "C" fn observe(e: *const c::Event) {
+unsafe extern "C" fn observe(e: *const host::Event) {
     input().event(&*e);
 }
 

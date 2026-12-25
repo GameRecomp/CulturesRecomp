@@ -4,8 +4,8 @@
 
 use super::{input, window};
 use crate::api::*;
-use crate::c;
 use crate::gdi32;
+use crate::host;
 use crate::kernel32::file;
 use rc_runtime::resource::{find_resource, Key};
 use rc_runtime::{imports, process};
@@ -497,16 +497,16 @@ fn cursor_update() {
     let show = t.count >= 0 && (t.current != 0 || !t.set);
     if show {
         // SAFETY: an image of w * h pixels.
-        unsafe {
+        {
             match u.and_then(|u| u.image.as_ref()) {
-                Some(i) => c::rc_plat_cursor_image(i.argb.as_ptr(), i.w, i.h, i.hx, i.hy),
-                None => c::rc_plat_cursor_system(u.map_or(ARROW, |u| u.system)),
+                Some(i) => host::cursor_image(&i.argb, i.w, i.h, (i.hx, i.hy)),
+                None => host::cursor_system(u.map_or(ARROW, |u| u.system)),
             }
         }
     }
     if t.shown != Some(show) {
         // SAFETY: no requirements.
-        unsafe { c::rc_plat_cursor_visible(show) };
+        host::cursor_visible(show);
         t.shown = Some(show);
     }
 }

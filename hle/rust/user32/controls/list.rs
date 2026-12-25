@@ -3,8 +3,8 @@
 
 use super::scroll::{redraw_frame, set_style};
 use super::*;
-use crate::c::{EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT, EV_WHEEL};
 use crate::gdi32::types::Rect;
+use crate::host::{EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT, EV_WHEEL};
 use crate::user32::input;
 use rc_runtime::thread;
 
@@ -287,7 +287,7 @@ unsafe fn font_height(c: *mut Cpu, hwnd: u32) -> i32 {
     let mut h = 16;
     if let Some(d) = gdi32::dc(hdc) {
         d.font = control_font(c, hwnd);
-        if !text::font_of(d).is_null() {
+        if text::font_of(d).is_some() {
             h = metrics(d).height + 1;
         }
     }

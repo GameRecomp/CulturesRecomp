@@ -3,16 +3,15 @@
 //! the page reads through a callback, so that nothing large is held in memory and nothing leaves
 //! the machine. The page runs it in a Web Worker (web/worker.js).
 //!
-//! - `convert`: a package for a shell template (zip, or a signed APK), handed out in pieces.
 //! - `plan_web` and `convert_web`: for playing in the browser, the game's files and the
 //!   WebAssembly module of its code, handed to callbacks that store them.
 //! - `recompile_web`: the code again from a stored game, when the converter makes different code.
 
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom};
 
 use js_sys::{Function, Reflect, Uint8Array};
 use rc_convert::install::Install;
-use rc_convert::lift::{Program, compile_native, compile_wasm, manifests};
+use rc_convert::lift::{Program, compile_wasm, manifests};
 use wasm_bindgen::prelude::*;
 
 /// The installer, read through `read(offset, length) -> Uint8Array` in blocks of 4 MiB.
@@ -91,41 +90,6 @@ impl Seek for JsReader {
     }
 }
 
-/// The package, handed out through `output(Uint8Array)` in pieces of 8 MiB.
-struct JsWriter {
-    output: Function,
-    buf: Vec<u8>,
-}
-
-impl JsWriter {
-    fn send(&mut self) -> io::Result<()> {
-        if self.buf.is_empty() {
-            return Ok(());
-        }
-        let arr = Uint8Array::new_with_length(self.buf.len() as u32);
-        arr.copy_from(&self.buf);
-        self.buf.clear();
-        self.output
-            .call1(&JsValue::NULL, &arr)
-            .map_err(|e| io::Error::other(format!("writing the output: {e:?}")))?;
-        Ok(())
-    }
-}
-
-impl Write for JsWriter {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        self.buf.extend_from_slice(data);
-        if self.buf.len() >= 8 << 20 {
-            self.send()?;
-        }
-        Ok(data.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.send()
-    }
-}
-
 fn tell(progress: &Function, stage: &str, done: f64, total: f64) {
     let _ = progress.call3(
         &JsValue::NULL,
@@ -153,80 +117,6 @@ fn open(
     let progs = inst.programs(&ms).map_err(err)?;
     tell(progress, "lift", 1.0, 1.0);
     Ok((inst, progs))
-}
-
-fn functions(progs: &[Program]) -> usize {
-    progs.iter().map(|p| p.functions.len()).sum()
-}
-
-/// Convert the installer of `size` bytes read by `read(offset, length)` into a package (an APK
-/// for an Android template, signed with the converter's built-in key) for the shell template
-/// `template`, handed out through `output(chunk)`. `progress(stage, done, total)` hears the
-/// stages: `identify`, `lift`, `compile` (functions), `package` (bytes of game files). Returns a
-/// line describing the result.
-#[wasm_bindgen]
-pub fn convert(
-    size: f64,
-    read: Function,
-    template: Vec<u8>,
-    progress: Function,
-    output: Function,
-) -> Result<String, JsValue> {
-    let tpl = rc_convert::template(&template).map_err(err)?;
-    let (mut inst, progs) = open(size, read, &progress)?;
-    let total = (functions(&progs) * tpl.targets.len()) as f64;
-    let mut done = 0usize;
-    let mut blobs = Vec::new();
-    for p in &progs {
-        for &t in &tpl.targets {
-            let blob = compile_native(t, p, &mut |k| {
-                done += k;
-                if done.is_multiple_of(200) {
-                    tell(&progress, "compile", done as f64, total);
-                }
-            })
-            .map_err(err)?;
-            blobs.push((t, p.exe.to_ascii_lowercase(), blob));
-        }
-    }
-    tell(&progress, "compile", total, total);
-
-    let (_, files) = inst.plan();
-    let game: f64 = files.iter().map(|f| f.1 as f64).sum();
-    let mut written = 0u64;
-    let mut last = 0u64;
-    let mut w = rc_convert::package(
-        JsWriter {
-            output,
-            buf: Vec::with_capacity(9 << 20),
-        },
-        &tpl,
-        &blobs,
-        &mut |sink| inst.files(sink),
-        None,
-        &mut |k| {
-            written += k;
-            if written - last >= 4 << 20 {
-                last = written;
-                tell(&progress, "package", written as f64, game);
-            }
-        },
-    )
-    .map_err(err)?;
-    w.flush().map_err(|e| err(e.to_string()))?;
-    tell(&progress, "package", game, game);
-    Ok(format!(
-        "{} ({}): {} files, {} functions for {}",
-        inst.manifest.game.title,
-        inst.variant,
-        files.len(),
-        functions(&progs),
-        tpl.targets
-            .iter()
-            .map(|t| t.name())
-            .collect::<Vec<_>>()
-            .join(" and ")
-    ))
 }
 
 /// A string as a JSON string literal.

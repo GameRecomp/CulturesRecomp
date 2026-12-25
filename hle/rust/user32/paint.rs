@@ -10,11 +10,10 @@
 use super::window::{self, client_origin, client_rect, get, screen_area, siblings, Window};
 use super::{controls, draw, input, menu, resources, *};
 use crate::api::*;
-use crate::c;
 use crate::gdi32::types::{Dc, Pixels, Rect, Rgn, OB_FONT, OB_REGION};
 use crate::gdi32::{self, gobj};
+use crate::host;
 use rc_runtime::{clock, thread};
-use std::ffi::CString;
 
 struct Desktop {
     /// Guest pixels, 32 bits, w x h.
@@ -72,10 +71,7 @@ pub fn desktop_size() -> (i32, i32) {
 }
 
 pub fn set_title(title: &[u8]) {
-    if let Ok(t) = CString::new(title) {
-        // SAFETY: a string.
-        unsafe { c::rc_plat_title(t.as_ptr()) };
-    }
+    host::title(&String::from_utf8_lossy(title));
 }
 
 /// Whether the program imports DirectDraw (a game, shown through it), from the executable's
@@ -110,11 +106,8 @@ pub fn desktop_start() {
     d.fb = vm::heap_alloc(0, (w * h * 4) as u32, true);
     d.on = true;
     d.background = true;
-    // SAFETY: no requirements.
-    unsafe {
-        c::rc_plat_window(w, h);
-        c::rc_plat_show(true);
-    }
+    host::window(w, h);
+    host::show(true);
 }
 
 /// Present the desktop if it is time (and count the frame).
@@ -132,7 +125,7 @@ pub fn present(force: bool) {
     let (fb, w, h, frame) = (d.fb, d.w, d.h, d.frames);
     let pixels = bytes(fb, (w * h * 4) as usize).as_ptr().cast::<u32>();
     // SAFETY: w * h pixels, the pitch in pixels.
-    unsafe { c::rc_plat_present(pixels, w, h, w) };
+    unsafe { host::present(pixels, w, h, w) };
     crate::frames::rc_present_hook(frame);
 }
 
@@ -880,9 +873,7 @@ fn screen_size() -> (i32, i32) {
     if desktop_on() {
         return desktop_size();
     }
-    let (mut w, mut h) = (0, 0);
-    // SAFETY: two integers to fill.
-    unsafe { c::rc_plat_area(&mut w, &mut h) };
+    let (w, h) = host::area();
     if w <= 0 || h <= 0 {
         (1024, 768)
     } else {

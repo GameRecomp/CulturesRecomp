@@ -20,27 +20,17 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 - [x] Reference runs of the C build (`tools/refrun build/ref/c`): every later step is compared with them
 - [x] Cranelift code gives the same pictures as the compiled C in all five games (`NATIVE=1 tools/refrun`)
 - [x] Cargo workspace at the top, toolchain file, `dist` profile
-- [ ] Runtime in Rust, module by module in `runtime/rust/`, the C ones removed as they go (C interface in
-      `ffi.rs`, gone with the last C caller)
-  - [x] SHA-256, clock, guest memory, VM and heap, resources, x87
-  - [x] imports, dispatch, host files, PE loader, threads, native code, fault reports
-  - Left in C: `log.c` (variadic, shared with the C code) and `game.c` (goes into the one program)
-  - The web and Android builds pass cargo the target; not yet tried there
-- [ ] HLE in Rust, module by module in `hle/rust/` (crate `rc-hle`, the static library the C code links)
-  - [x] dplay (DirectPlay 4 and 8 on our network; the network layer has a test, a two-program match is not yet tried)
-  - [x] dmusic (DLS synth and segment player)
-  - [x] advapi32, dinput, dsound, mss32, shell32, winsock, winmm (with CD audio)
-  - [x] kernel32 (with ole32 and VERSION.dll)
-  - [x] ddraw, dshow (MPEG decoder `mpeg/` from TheStingRecomp; the intro movie seen playing), scripted runs
-  - [x] gdi32, user32, comctl32, comdlg32 (`tools/refedit`: editor scenes, pixel-identical to the C build);
-    the HLE layer is Rust only
-  - Dropped: the Direct3D 7 module; no binary of the games holds a Direct3D interface ID
-  - [ ] user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
-      (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
-      editors' desktop, the per-game patches, scripted runs (`frames.c`)
-- [ ] Platform in Rust on `sdl3`: window, input, audio, text, settings, null backend
-- [ ] One program: library of added games and languages, start menu, adding a game (extract and lift)
-- [ ] Remove the C sources, CMake, the C emitter and the difftest's C reference
+- [x] Runtime in Rust (`runtime/rust/`, with the runtime tests)
+- [x] HLE in Rust (`hle/rust/`): all modules; `tools/refedit` (editor scenes) is pixel-identical to the C build.
+  Direct3D 7 dropped: no binary of the games holds a Direct3D interface ID. MPEG decoder `mpeg/` from
+  TheStingRecomp. A two-program match and sound by ear are not yet tried.
+- [x] Platform in Rust on the `sdl3-sys` crates (`platform/rust/`): window, input, audio, text, settings.
+  The null backend went with the C (headless runs use SDL's dummy driver).
+- [x] One program (`app/`, `cultures`): `add` (GOG installer, zip or folder), `list`, `--game-dir`; each
+  program is lifted and compiled on first use and cached. All five games give the reference pictures.
+- [x] Remove the C sources, CMake, the C emitter and the packages; the difftest runs the native back end
+  (its harness and 32-bit reference stay C: the only C left, development only)
+- [ ] Start menu in the window: choose among the added games and languages, add a game
 - [ ] Scaling filter choice (what SDL3 offers itself)
 - [ ] In-game settings menu (egui drawn through SDL3 geometry) and `config.json`
 - [ ] Widescreen and native resolution as menu options

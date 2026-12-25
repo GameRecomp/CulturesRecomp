@@ -5,7 +5,7 @@
 
 #[macro_use]
 pub mod api;
-mod c;
+mod host;
 
 pub mod advapi32;
 pub mod comctl32;

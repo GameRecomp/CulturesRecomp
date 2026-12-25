@@ -8,7 +8,6 @@ use super::types::*;
 use super::{dc, gobj, new_object};
 use crate::api::*;
 use rc_runtime::imports;
-use std::ffi::{c_char, c_void, CString};
 
 const TA_RIGHT: u32 = 2;
 const TA_CENTER: u32 = 6;
@@ -18,59 +17,15 @@ const ETO_OPAQUE: u32 = 2;
 const ETO_CLIPPED: u32 = 4;
 const MAX_TEXT: u32 = 2048;
 
-/// The platform's `rc_font` (`rc/text.h`).
-#[repr(C)]
-pub struct Font {
-    _private: [u8; 0],
+pub use rc_platform::text::{Font, Metrics};
+
+fn get_font(face: &[u8], height: i32, weight: u32, italic: bool) -> Option<Font> {
+    rc_platform::text::get(face, height, weight as i32, italic)
 }
 
-#[repr(C)]
-pub struct Metrics {
-    pub ascent: i32,
-    pub descent: i32,
-    pub height: i32,
-    pub internal_leading: i32,
-    pub avg_width: i32,
-    pub max_width: i32,
-}
-
-extern "C" {
-    fn rc_font_get(face: *const c_char, height: i32, weight: i32, italic: bool) -> *mut Font;
-    fn rc_font_metrics_of(f: *mut Font, m: *mut Metrics);
-    fn rc_font_abc(f: *mut Font, codepoint: u32, a: *mut i32, b: *mut i32, c: *mut i32) -> bool;
-    fn rc_font_draw(
-        f: *mut Font,
-        utf8: *const c_char,
-        plot: unsafe extern "C" fn(*mut c_void, i32, i32),
-        ctx: *mut c_void,
-    ) -> i32;
-    fn rc_font_size(f: *mut Font, utf8: *const c_char, w: *mut i32, h: *mut i32);
-}
-
-const FALLBACK_METRICS: Metrics = Metrics {
-    ascent: 13,
-    descent: 3,
-    height: 16,
-    internal_leading: 0,
-    avg_width: 7,
-    max_width: 14,
-};
-
-fn get_font(face: &[u8], height: i32, weight: u32, italic: bool) -> *mut Font {
-    let face = CString::new(face).unwrap_or_default();
-    // SAFETY: a face name.
-    unsafe { rc_font_get(face.as_ptr(), height, weight as i32, italic) }
-}
-
-/// `f` is a font of the platform, or null.
-#[allow(clippy::not_unsafe_ptr_arg_deref)] // only fonts the platform gave
-pub fn metrics(f: *mut Font) -> Metrics {
-    let mut m = FALLBACK_METRICS;
-    if !f.is_null() {
-        // SAFETY: a font of the platform and a structure to fill.
-        unsafe { rc_font_metrics_of(f, &mut m) };
-    }
-    m
+/// The metrics of a font, or what is assumed without one.
+pub fn metrics(f: Option<Font>) -> Metrics {
+    f.map_or(Metrics::FALLBACK, Font::metrics)
 }
 
 fn face_name(o: &Gobj) -> &[u8] {
@@ -81,15 +36,11 @@ fn font_object(d: &Dc) -> Option<&'static mut Gobj> {
     gobj(if d.font != 0 { d.font } else { stock(13) }, OB_FONT)
 }
 
-/// The platform's font for the DC's (null if no font file is found).
-pub fn font_of(d: &Dc) -> *mut Font {
-    if let Some(f) = font_object(d) {
-        let r = get_font(face_name(f), f.height, f.weight, f.italic != 0);
-        if !r.is_null() {
-            return r;
-        }
-    }
-    get_font(b"System", 16, 700, false)
+/// The platform's font for the DC's (`None` if no font file is found).
+pub fn font_of(d: &Dc) -> Option<Font> {
+    let own =
+        font_object(d).and_then(|f| get_font(face_name(f), f.height, f.weight, f.italic != 0));
+    own.or_else(|| get_font(b"System", 16, 700, false))
 }
 
 /// Code page 1252 as a character.
@@ -107,55 +58,26 @@ fn unicode(b: u8) -> char {
     char::from_u32(cp).unwrap_or('?')
 }
 
-fn utf8(s: &[u8]) -> CString {
-    let text: String = s
-        .iter()
+fn utf8(s: &[u8]) -> String {
+    s.iter()
         .take_while(|&&b| b != 0)
         .map(|&b| unicode(b))
-        .collect();
-    CString::new(text).unwrap_or_default()
-}
-
-struct Plotter<'a> {
-    d: &'a Dc,
-    x: i32,
-    y: i32,
-    v: u32,
-}
-
-unsafe extern "C" fn plot(ctx: *mut c_void, x: i32, y: i32) {
-    let p = &*ctx.cast::<Plotter>();
-    p.d.plot(p.x + x, p.y + y, p.v);
+        .collect()
 }
 
 /// Draw code page 1252 text at (x, y) in DC device coordinates (cell top-left), clipped, in the
 /// DC's text color, without background; the advance width.
 pub fn draw(d: &Dc, x: i32, y: i32, s: &[u8]) -> i32 {
-    let f = font_of(d);
-    if f.is_null() || d.target.pixels == 0 {
+    let Some(f) = font_of(d).filter(|_| d.target.pixels != 0) else {
         return 0;
-    }
-    let text = utf8(s);
-    let mut p = Plotter {
-        d,
-        x,
-        y,
-        v: d.pixel(d.text_color),
     };
-    // SAFETY: the plotter lives during the call.
-    unsafe { rc_font_draw(f, text.as_ptr(), plot, std::ptr::from_mut(&mut p).cast()) }
+    let v = d.pixel(d.text_color);
+    f.draw(&utf8(s), |px, py| d.plot(x + px, y + py, v))
 }
 
 /// The size of code page 1252 text in the DC's font.
 pub fn size(d: &Dc, s: &[u8]) -> (i32, i32) {
-    let f = font_of(d);
-    let (mut w, mut h) = (0, 16);
-    if !f.is_null() {
-        let text = utf8(s);
-        // SAFETY: a font and a string.
-        unsafe { rc_font_size(f, text.as_ptr(), &mut w, &mut h) };
-    }
-    (w, h)
+    font_of(d).map_or((0, 16), |f| f.size(&utf8(s)))
 }
 
 /// The guest's text of `n` characters.
@@ -321,9 +243,8 @@ stdcall! {
             return 0;
         };
         let (w, mut h) = size(d, &guest_text(s, n));
-        let f = font_of(d);
-        if !f.is_null() {
-            h = metrics(f).height;
+        if let Some(f) = font_of(d) {
+            h = f.metrics().height;
         }
         st32(out, w as u32);
         st32(out + 4, h as u32);
@@ -371,13 +292,12 @@ stdcall! {
         1
     }
     fn get_char_abc_widths(c, hdc, first, last, out) {
-        let f = dc(hdc).map(|d| font_of(d)).filter(|f| !f.is_null());
+        let f = dc(hdc).and_then(|d| font_of(d));
         let Some(f) = f.filter(|_| last >= first && last <= 255) else {
             return 0;
         };
         for ch in first..=last {
-            let (mut a, mut b, mut cc) = (0, 1, 0);
-            rc_font_abc(f, unicode(ch as u8).into(), &mut a, &mut b, &mut cc);
+            let (a, b, cc) = f.abc(unicode(ch as u8)).unwrap_or((0, 1, 0));
             for (i, v) in [a, b, cc].into_iter().enumerate() {
                 st32(out + 12 * (ch - first) + 4 * i as u32, v as u32);
             }

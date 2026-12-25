@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: MIT
-//! Messages and fatal errors, through `log.c` while C code is left: there is one fatal hook.
+//! Messages and fatal errors: there is one fatal hook.
 
-use std::ffi::{c_char, c_int, CString};
+use std::sync::{Mutex, OnceLock};
 
-extern "C" {
-    fn rc_fatal(fmt: *const c_char, ...) -> !;
-    #[link_name = "rc_trace"]
-    fn c_trace(what: *const c_char) -> c_int;
+static HOOK: Mutex<Option<fn(&str)>> = Mutex::new(None);
+
+/// Called once with the message before the program dies of a fatal error.
+pub fn set_fatal_hook(hook: fn(&str)) {
+    *HOOK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
 }
 
 pub fn fatal(message: &str) -> ! {
-    let message = CString::new(message.replace('\0', " ")).unwrap_or_default();
-    // SAFETY: a format with one string and that string.
-    unsafe { rc_fatal(c"%s".as_ptr(), message.as_ptr()) }
+    eprintln!("fatal: {message}");
+    // Once only: the hook itself might fail fatally.
+    let hook = HOOK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some(hook) = hook {
+        hook(message);
+    }
+    std::process::abort()
 }
 
 /// Whether `RC_TRACE` (a comma-separated list) names `what`.
 pub fn trace(what: &std::ffi::CStr) -> bool {
-    // SAFETY: a NUL-ended string.
-    unsafe { c_trace(what.as_ptr()) != 0 }
+    static LIST: OnceLock<String> = OnceLock::new();
+    let list = LIST.get_or_init(|| std::env::var("RC_TRACE").unwrap_or_default());
+    let what = what.to_bytes();
+    !list.is_empty() && list.split(',').any(|w| w.as_bytes() == what)
 }

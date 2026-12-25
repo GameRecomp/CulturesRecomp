@@ -11,7 +11,7 @@
 //! COM objects: a guest block with the vtable and the host object's index.
 
 use crate::api::*;
-use crate::c;
+use crate::host;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -59,7 +59,7 @@ struct Object {
     looping: bool,
     /// The next byte to feed.
     feed: u32,
-    pcm: *mut c::Pcm,
+    pcm: *mut host::Pcm,
     pcm_rate: u32,
 }
 
@@ -218,7 +218,7 @@ impl Object {
             0
         } else {
             // SAFETY: the object's stream.
-            unsafe { c::rc_pcm_queued(self.pcm) }
+            unsafe { host::pcm_queued(self.pcm) }
         }
     }
 
@@ -234,7 +234,7 @@ impl Object {
             let n = (want - queued).min(self.size - self.feed);
             // SAFETY: the buffer's samples in guest memory; the stream copies them.
             unsafe {
-                c::rc_pcm_put(
+                host::pcm_put(
                     self.pcm,
                     bytes(self.data + self.feed, n as usize).as_ptr().cast(),
                     n,
@@ -274,7 +274,7 @@ impl Object {
     fn close_stream(&mut self) {
         if !self.pcm.is_null() {
             // SAFETY: the object's stream, freed once.
-            unsafe { c::rc_pcm_free(self.pcm) };
+            unsafe { host::pcm_free(self.pcm) };
             self.pcm = std::ptr::null_mut();
         }
     }
@@ -283,10 +283,10 @@ impl Object {
         let rate = self.play_rate();
         // SAFETY: no requirements; the handle is the object's.
         unsafe {
-            self.pcm = c::rc_pcm_open(rate as i32, self.channels as i32, self.bits as i32);
+            self.pcm = host::pcm_open(rate as i32, self.channels as i32, self.bits as i32);
             self.pcm_rate = rate;
             if !self.pcm.is_null() {
-                c::rc_pcm_gain(self.pcm, self.gain());
+                host::pcm_gain(self.pcm, self.gain());
             }
         }
     }
@@ -294,7 +294,7 @@ impl Object {
     fn clear_stream(&self) {
         if !self.pcm.is_null() {
             // SAFETY: the object's stream.
-            unsafe { c::rc_pcm_clear(self.pcm) };
+            unsafe { host::pcm_clear(self.pcm) };
         }
     }
 }
@@ -312,7 +312,7 @@ stdcall! {
         static AUDIO: AtomicBool = AtomicBool::new(false);
         static HOOKED: AtomicBool = AtomicBool::new(false);
         if !AUDIO.load(Relaxed) {
-            AUDIO.store(c::rc_audio_open(44100, 2), Relaxed);
+            AUDIO.store(host::audio_open(44100, 2), Relaxed);
         }
         if !AUDIO.load(Relaxed) {
             if result != 0 {
@@ -529,7 +529,7 @@ stdcall! {
                 b.open_stream();
             }
             if !b.pcm.is_null() {
-                c::rc_pcm_pause(b.pcm, false);
+                host::pcm_pause(b.pcm, false);
             }
             b.playing = true;
             b.refill();
@@ -569,7 +569,7 @@ stdcall! {
         with(this, |b| {
             b.volume = volume as i32;
             if !b.pcm.is_null() {
-                c::rc_pcm_gain(b.pcm, b.gain());
+                host::pcm_gain(b.pcm, b.gain());
             }
         });
         DS_OK

@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Reference runs of the desktop (user32, gdi32, comctl32, comdlg32): scenes in Northland's map editor,
 # scripted on the virtual clock, with screenshots at fixed frames.
-#   tools/refedit OUT [BINDIR]    BINDIR holds northland/cultures-northland (default build/dev/games)
+#   tools/refedit OUT [PROGRAM]    (default target/release/cultures: cargo build --release)
 # The screenshots show the editor: OUT stays local (build/).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(realpath -m "$1")
-bin=$(realpath "${2:-build/dev/games}")/northland/cultures-northland
+bin=$(realpath "${2:-target/release/cultures}")
+export CULTURES_HOME="${CULTURES_HOME:-$PWD/build/cultures-home}"
 rm -rf "$out"
 
 scene() { # NAME FRAMES..., the script on stdin
@@ -18,7 +19,7 @@ scene() { # NAME FRAMES..., the script on stdin
     for f; do shots+="$f:$out/$name/$f.bmp,"; last=$f; done
     SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT="$out/$name/input.txt" \
         RC_SCREENSHOT="${shots%,}" RC_FRAMES=$((last + 1)) \
-        timeout 120 "$bin" --game-dir orig/northland/gog-en --user-dir "$out/$name/user" --exe Editor.exe \
+        timeout 300 "$bin" --game-dir orig/northland/gog-en --user-dir "$out/$name/user" --exe Editor.exe \
         > "$out/$name/log" 2>&1 || status=$?
     [ "$status" = 0 ] || echo "$name exit=$status"
 }

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "2"
-members = ["recomp/crates/*", "runtime", "hle", "mpeg"]
+members = [
+    "app", "platform","recomp/crates/*", "runtime", "hle", "mpeg"]
 
 [workspace.package]
 version = "0.0.1"
@@ -17,7 +18,6 @@ rc-media = { path = "recomp/crates/rc-media" }
 rc-discover = { path = "recomp/crates/rc-discover" }
 rc-ir = { path = "recomp/crates/rc-ir" }
 rc-x86 = { path = "recomp/crates/rc-x86" }
-rc-emit-c = { path = "recomp/crates/rc-emit-c" }
 rc-emit-native = { path = "recomp/crates/rc-emit-native" }
 rc-convert = { path = "recomp/crates/rc-convert" }
 rc-emit-wasm = { path = "recomp/crates/rc-emit-wasm" }

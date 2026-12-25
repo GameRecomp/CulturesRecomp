@@ -59,14 +59,7 @@ impl Drop for Paint {
 
 unsafe fn font_height(c: *mut Cpu, hwnd: u32) -> i32 {
     match Paint::begin(c, hwnd) {
-        Some(p) => {
-            let f = text::font_of(p.1);
-            if f.is_null() {
-                13
-            } else {
-                text::metrics(f).height
-            }
-        }
+        Some(p) => text::font_of(p.1).map_or(13, |f| f.metrics().height),
         None => 13,
     }
 }

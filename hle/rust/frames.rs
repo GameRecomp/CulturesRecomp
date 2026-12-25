@@ -18,8 +18,7 @@
 //! replay the same on a fast and a slow machine.
 
 use crate::api::{lock, rc_exit};
-use crate::c;
-use std::ffi::CString;
+use crate::host;
 use std::io::{BufRead, Write};
 use std::sync::Mutex;
 
@@ -93,7 +92,7 @@ impl Script {
     }
 
     /// The events of the lines due at `frame`.
-    fn due(&mut self, frame: u32, shot: &mut Option<String>) -> Vec<c::Event> {
+    fn due(&mut self, frame: u32, shot: &mut Option<String>) -> Vec<host::Event> {
         let mut events = Vec::new();
         if let Some(path) = &self.wait {
             if !std::path::Path::new(path).exists() {
@@ -121,10 +120,10 @@ impl Script {
                     .unwrap_or(0)
             };
             let (a, b) = (number(), number());
-            let mut e = c::Event::default();
+            let mut e = host::Event::default();
             match what {
                 "move" => {
-                    (e.kind, e.x, e.y) = (c::EV_MOUSE_MOVE, a, b);
+                    (e.kind, e.x, e.y) = (host::EV_MOUSE_MOVE, a, b);
                     self.pointer = Some((a, b));
                 }
                 "down" | "up" | "wheel" => {
@@ -135,29 +134,31 @@ impl Script {
                     }
                     (e.x, e.y) = (x, y);
                     if what == "wheel" {
-                        (e.kind, e.delta) = (c::EV_WHEEL, a * WHEEL_DELTA);
+                        (e.kind, e.delta) = (host::EV_WHEEL, a * WHEEL_DELTA);
                     } else {
-                        e.kind = c::EV_MOUSE_BUTTON;
+                        e.kind = host::EV_MOUSE_BUTTON;
                         (e.button, e.down) = (a, i32::from(what == "down"));
                     }
                 }
                 "key" | "keyup" => {
-                    (e.kind, e.vk, e.down) = (c::EV_KEY, a, i32::from(what == "key"));
+                    (e.kind, e.vk, e.down) = (host::EV_KEY, a, i32::from(what == "key"));
                 }
-                "focus" => (e.kind, e.down) = (c::EV_FOCUS, i32::from(a != 0)),
+                "focus" => (e.kind, e.down) = (host::EV_FOCUS, i32::from(a != 0)),
                 "shot" => *shot = Some(rest),
                 "wait" if !rest.is_empty() => {
                     self.wait = Some(rest);
                     return events; // the next frames check for it
                 }
-                // SAFETY: no requirements.
-                "area" => unsafe { c::rc_plat_area_set(a, b) },
+                "area" => host::area_set(a, b),
                 "touch" => self.source = SOURCE_TOUCH,
                 "pen" => self.source = SOURCE_PEN,
                 "mouse" => self.source = SOURCE_MOUSE,
                 _ => eprintln!("RC_INPUT: cannot read \"{line}\""),
             }
-            if matches!(e.kind, c::EV_MOUSE_MOVE | c::EV_MOUSE_BUTTON | c::EV_WHEEL) {
+            if matches!(
+                e.kind,
+                host::EV_MOUSE_MOVE | host::EV_MOUSE_BUTTON | host::EV_WHEEL
+            ) {
                 e.source = self.source;
             }
             if e.kind != 0 {
@@ -190,9 +191,7 @@ pub fn screenshot_due(frame: u32) -> bool {
 }
 
 fn screenshot(frame: u32, path: &str) {
-    let ok = CString::new(path)
-        // SAFETY: a path.
-        .is_ok_and(|p| unsafe { c::rc_plat_screenshot(p.as_ptr()) });
+    let ok = host::screenshot(path);
     if ok {
         eprintln!("screenshot of frame {frame}: {path}");
     } else {
@@ -248,7 +247,7 @@ pub fn presented(frame: u32) {
 /// # Safety
 /// `e` is an event of the platform.
 #[no_mangle]
-pub unsafe extern "C" fn rc_record_event(e: *const c::Event) {
+pub unsafe extern "C" fn rc_record_event(e: *const host::Event) {
     let e = *e;
     let mut s = lock(&STATE);
     let f = s.current + 1;
@@ -262,22 +261,22 @@ pub unsafe extern "C" fn rc_record_event(e: *const c::Event) {
         return;
     };
     let line = match e.kind {
-        c::EV_MOUSE_MOVE => format!("{f} move {} {}", e.x, e.y),
-        c::EV_MOUSE_BUTTON => {
+        host::EV_MOUSE_MOVE => format!("{f} move {} {}", e.x, e.y),
+        host::EV_MOUSE_BUTTON => {
             let what = if e.down != 0 { "down" } else { "up" };
             format!("{f} move {} {}\n{f} {what} {}", e.x, e.y, e.button)
         }
-        c::EV_WHEEL => format!(
+        host::EV_WHEEL => format!(
             "{f} move {} {}\n{f} wheel {}",
             e.x,
             e.y,
             e.delta / WHEEL_DELTA
         ),
-        c::EV_KEY if e.repeat == 0 => {
+        host::EV_KEY if e.repeat == 0 => {
             let what = if e.down != 0 { "key" } else { "keyup" };
             format!("{f} {what} {}", e.vk)
         }
-        c::EV_FOCUS => format!("{f} focus {}", i32::from(e.down != 0)),
+        host::EV_FOCUS => format!("{f} focus {}", i32::from(e.down != 0)),
         _ => return,
     };
     let _ = writeln!(out, "{line}");

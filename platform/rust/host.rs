@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+//! The host's folders and message boxes, and what a browser is asked.
+
+use crate::video::error;
+use sdl3_sys::everything::*;
+use std::ffi::{CStr, CString};
+use std::path::PathBuf;
+
+fn path(p: *const std::ffi::c_char) -> Option<PathBuf> {
+    // SAFETY: a string of SDL's, or null.
+    (!p.is_null())
+        .then(|| PathBuf::from(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()))
+}
+
+/// The directory the program's executable is in.
+pub fn base_dir() -> Option<PathBuf> {
+    // SAFETY: no requirements.
+    path(unsafe { SDL_GetBasePath() })
+}
+
+/// A per-user directory for what a program writes (created if needed).
+pub fn user_dir(org: &str, app: &str) -> Option<PathBuf> {
+    let (org, app) = (CString::new(org).ok()?, CString::new(app).ok()?);
+    // SAFETY: two strings; the result is ours to free.
+    unsafe {
+        let p = SDL_GetPrefPath(org.as_ptr(), app.as_ptr());
+        let out = path(p);
+        SDL_free(p.cast());
+        out
+    }
+}
+
+/// Show an error to the user in a message box.
+pub fn message_error(title: &str, message: &str) {
+    let (Ok(title), Ok(message)) = (CString::new(title), CString::new(message)) else {
+        return;
+    };
+    // SAFETY: two strings.
+    let ok = unsafe {
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR,
+            title.as_ptr(),
+            message.as_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if !ok {
+        eprintln!("{}", error());
+    }
+}
+
+/// What the page is asked (in a browser).
+#[cfg(target_os = "emscripten")]
+pub mod web {
+    use std::ffi::{c_char, c_int, CStr};
+
+    extern "C" {
+        fn emscripten_run_script(script: *const c_char);
+        fn emscripten_run_script_int(script: *const c_char) -> c_int;
+    }
+
+    fn ask(script: &CStr) -> i32 {
+        // SAFETY: a script that gives an integer.
+        unsafe { emscripten_run_script_int(script.as_ptr()) }
+    }
+
+    pub fn is_fullscreen() -> bool {
+        ask(c"document.fullscreenElement ? 1 : 0") != 0
+    }
+
+    /// Full screen is the page's: granted while the click that led to it is recent.
+    pub fn fullscreen(on: bool) {
+        let script = if on {
+            c"if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})"
+        } else {
+            c"if (document.fullscreenElement) document.exitFullscreen().catch(() => {})"
+        };
+        // SAFETY: a script.
+        unsafe { emscripten_run_script(script.as_ptr()) };
+    }
+
+    pub fn page_size() -> (i32, i32) {
+        (
+            ask(c"Math.floor(window.innerWidth * (window.devicePixelRatio || 1))"),
+            ask(c"Math.floor(window.innerHeight * (window.devicePixelRatio || 1))"),
+        )
+    }
+
+    /// CSS pixels per canvas pixel.
+    pub fn canvas_css_scale() -> f32 {
+        let thousandths = ask(c"Module.canvas && Module.canvas.width ? Math.round(1000 * Module.canvas.getBoundingClientRect().width / Module.canvas.width) : 1000");
+        thousandths as f32 / 1000.0
+    }
+}

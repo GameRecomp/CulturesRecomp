@@ -7,8 +7,8 @@ use super::controls::Scroll;
 use super::resources::{self, class, find_class};
 use super::{input, paint, *};
 use crate::api::*;
-use crate::c;
 use crate::gdi32::types::Rect;
+use crate::host;
 use rc_runtime::{imports, thread};
 
 pub const WINDOWS: usize = 4096;
@@ -668,7 +668,7 @@ unsafe fn destroy_tree(c: *mut Cpu, hwnd: u32, send_destroy: bool) {
         state().main = 0;
         if !paint::desktop_on() {
             // SAFETY: no requirements.
-            c::rc_plat_show(false);
+            host::show(false);
         }
     }
 }
@@ -853,8 +853,8 @@ pub unsafe fn show(c: *mut Cpu, hwnd: u32, cmd: u32) {
         changed();
         if hwnd == state().main && !paint::desktop_on() {
             // SAFETY: no requirements.
-            c::rc_plat_window(w.rect.r - w.rect.l, w.rect.b - w.rect.t);
-            c::rc_plat_show(true);
+            host::window(w.rect.r - w.rect.l, w.rect.b - w.rect.t);
+            host::show(true);
         }
         paint::invalidate_frame(hwnd);
         if top && ![4, 7, 8].contains(&cmd) {
@@ -890,7 +890,7 @@ pub unsafe fn show(c: *mut Cpu, hwnd: u32, cmd: u32) {
             paint::invalidate_all();
             if hwnd == state().main && !paint::desktop_on() {
                 // SAFETY: no requirements.
-                c::rc_plat_show(false);
+                host::show(false);
             }
             if state().active == hwnd {
                 state().active = 0;
@@ -1098,7 +1098,7 @@ pub fn resize_to_screen(hwnd: u32, width: i32, height: i32) {
     changed();
     if hwnd == state().main {
         // SAFETY: no requirements.
-        unsafe { c::rc_plat_window(width, height) };
+        host::window(width, height);
     }
 }
 

@@ -11,8 +11,8 @@
 mod blit;
 
 use crate::api::*;
-use crate::c;
 use crate::gdi32;
+use crate::host;
 use blit::{Rect, Surface};
 use rc_runtime::{clock, imports, process, thread};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -422,7 +422,7 @@ impl Display {
         self.shown.size = (s.w, s.h, s.bpp);
         self.shown.palette = palette;
         // SAFETY: a frame of the size given.
-        unsafe { c::rc_plat_present(frame.as_ptr(), s.w as i32, s.h as i32, s.w as i32) };
+        unsafe { host::present(frame.as_ptr(), s.w as i32, s.h as i32, s.w as i32) };
         self.frame = frame;
         self.shown.at = now;
     }
@@ -439,7 +439,7 @@ unsafe extern "C" fn flush(_cpu: *mut Cpu) {
         }
         d.shown.at
     };
-    let max_fps = c::rc_plat_display_get().max_fps;
+    let max_fps = host::display_get().max_fps;
     if max_fps > 0 && !clock::is_virtual() {
         let due = shown_at + 1000 / max_fps as u64;
         let now = clock::peek_ms();
@@ -646,7 +646,7 @@ const SIZES: [(u32, u32); 18] = [
 unsafe fn enum_modes(cpu: *mut Cpu, size: u32, context: u32, callback: u32) {
     // The resolution the settings choose, whatever its size.
     let (mut w, mut h) = (0, 0);
-    if LIST_SETTINGS_SIZE.load(Relaxed) && c::rc_plat_game_size(&mut w, &mut h) {
+    if LIST_SETTINGS_SIZE.load(Relaxed) && host::game_size(&mut w, &mut h) {
         rc_ddraw_add_mode(w as u32, h as u32);
     }
     let modes: Vec<(u32, u32)> = {

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "rc-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "rust/lib.rs"
+
+[dependencies]
+sdl3-sys = "0.7"
+sdl3-ttf-sys = "0.7"
+sdl3-mixer-sys = "0.7"
+
+# Unsafe code is what this crate is for (SDL's C interface).
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"
+
+[features]
+# SDL3 and its libraries built from their sources and linked statically (CI and releases).
+vendored = [
+    "sdl3-sys/build-from-source-static",
+    "sdl3-ttf-sys/build-from-source-static",
+    "sdl3-mixer-sys/build-from-source-static",
+]

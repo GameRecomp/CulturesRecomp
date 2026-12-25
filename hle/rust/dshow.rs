@@ -13,7 +13,7 @@
 //! Every interface of a graph is its own guest block that names the graph.
 
 use crate::api::*;
-use crate::c;
+use crate::host;
 use crate::kernel32::file;
 use rc_mpeg::Mpeg;
 use rc_runtime::clock;
@@ -342,7 +342,7 @@ impl Movie {
 
     /// Decode `seconds` further: the last picture decoded (0x00RRGGBB, width, height) and how
     /// many there were; the sound goes to `pcm`.
-    fn decode(&mut self, seconds: f64, pcm: *mut c::Pcm) -> (Option<Picture>, u32) {
+    fn decode(&mut self, seconds: f64, pcm: *mut host::Pcm) -> (Option<Picture>, u32) {
         let video_target = self.time + seconds;
         let audio_target = video_target + AUDIO_LEAD;
         let (mut picture, mut pictures) = (None, 0);
@@ -373,7 +373,7 @@ impl Movie {
                             .collect();
                         // SAFETY: the stream copies the samples.
                         unsafe {
-                            c::rc_pcm_put(pcm, samples.as_ptr().cast(), 2 * samples.len() as u32);
+                            host::pcm_put(pcm, samples.as_ptr().cast(), 2 * samples.len() as u32);
                         }
                     }
                     None => audio_done = true,
@@ -423,7 +423,7 @@ struct Graph {
     reported: bool,
     /// Clock when playback (re)started, less the time already played.
     started_ms: u64,
-    pcm: *mut c::Pcm,
+    pcm: *mut host::Pcm,
     notify: (u32, u32, u32),
     volume: i32,
     frames: u32,
@@ -463,7 +463,7 @@ impl Graph {
     fn close_sound(&mut self) {
         if !self.pcm.is_null() {
             // SAFETY: the graph's stream, freed once.
-            unsafe { c::rc_pcm_free(self.pcm) };
+            unsafe { host::pcm_free(self.pcm) };
             self.pcm = std::ptr::null_mut();
         }
     }
@@ -477,7 +477,7 @@ impl Graph {
     fn pause_sound(&self, paused: bool) {
         if !self.pcm.is_null() {
             // SAFETY: the graph's stream.
-            unsafe { c::rc_pcm_pause(self.pcm, paused) };
+            unsafe { host::pcm_pause(self.pcm, paused) };
         }
     }
 
@@ -505,9 +505,9 @@ impl Graph {
         let rate = mpeg.samplerate();
         if rate != 0 {
             // SAFETY: no requirements.
-            unsafe {
-                if c::rc_audio_open(44100, 2) {
-                    self.pcm = c::rc_pcm_open(rate as i32, 2, 16);
+            {
+                if host::audio_open(44100, 2) {
+                    self.pcm = host::pcm_open(rate as i32, 2, 16);
                 }
             }
         }
@@ -571,7 +571,7 @@ fn advance(i: usize) {
     // SAFETY: a frame of the size given; a window of the program.
     unsafe {
         if let Some(p) = picture {
-            c::rc_plat_present(p.rgb.as_ptr(), p.w as i32, p.h as i32, p.w as i32);
+            host::present(p.rgb.as_ptr(), p.w as i32, p.h as i32, p.w as i32);
         }
         if let Some((hwnd, message, param)) = notify {
             crate::user32::input::post(hwnd, message, 0, param);
@@ -777,7 +777,7 @@ stdcall! {
         with(this, |g| {
             g.running = false;
             if !g.pcm.is_null() {
-                c::rc_pcm_clear(g.pcm);
+                host::pcm_clear(g.pcm);
             }
             if let Some(m) = g.movie.as_mut() {
                 m.rewind();
@@ -851,7 +851,7 @@ stdcall! {
             g.volume = volume as i32;
             if !g.pcm.is_null() {
                 let gain = if g.volume <= -10000 { 0.0 } else { 10f32.powf(g.volume as f32 / 2000.0) };
-                c::rc_pcm_gain(g.pcm, gain);
+                host::pcm_gain(g.pcm, gain);
             }
         });
         S_OK

@@ -7,9 +7,9 @@
 
 use super::{draw, input, paint, resources, window, *};
 use crate::api::*;
-use crate::c::{EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT};
 use crate::gdi32;
 use crate::gdi32::types::{Dc, Rect};
+use crate::host::{EV_KEY, EV_MOUSE_BUTTON, EV_MOUSE_MOVE, EV_QUIT};
 use rc_runtime::thread;
 
 const MF_GRAYED: u32 = 0x1;

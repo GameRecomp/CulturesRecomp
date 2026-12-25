@@ -4,13 +4,10 @@
 //! Every instruction form the lifter models (found by instantiating each
 //! iced `Code` and keeping those that lift without a trap), plus a few
 //! string-instruction and whole-program fixtures, is run from random states
-//! on the real CPU in 32-bit mode (`tools/difftest/ref32.c`) and as lifted C
-//! (`tools/difftest/harness.c` with the runtime). Registers, the defined
-//! flags and a 4 KiB memory window must agree.
-//!
-//! The native back end (rc-emit-native, on hosts that are a native-code target) runs the same
-//! cases: the harness built with RC_NATIVE_HARNESS loads a bundle of blobs. Shared with
-//! TropicoRecomp, which also runs its WebAssembly back end here.
+//! on the real CPU in 32-bit mode (`tools/difftest/ref32.c`) and as native code
+//! (rc-emit-native; `tools/difftest/harness.c` with the runtime loads a bundle of blobs), and,
+//! with emcc and node there, as WebAssembly (rc-emit-wasm). Registers, the defined flags and a
+//! 4 KiB memory window must agree.
 //!
 //! Needs an x86 Linux host that can run 32-bit programs, clang (for
 //! `-m32 -nostdlib`) and a C compiler. Writes to `build/difftest`.
@@ -122,13 +119,6 @@ fn real_main() -> Result<bool, String> {
     );
 
     // Lift every instance into its own program.
-    let mut c_files = Vec::new();
-    let mut table = String::from(
-        "#include \"rc/dispatch.h\"\n\ntypedef struct rc_program { rc_fn entry; const rc_fn_entry *table; uint32_t count; } rc_program;\n",
-    );
-    let mut src = String::new();
-    let mut decls = String::new();
-    let mut counts = Vec::new();
     let compiler = match rc_emit_native::Target::host() {
         Some(t) => Some(
             rc_emit_native::Compiler::new(
@@ -147,7 +137,7 @@ fn real_main() -> Result<bool, String> {
     let wasm = have("emcc") && have("node");
     let mut wasm_bundle = Vec::new();
     wasm_bundle.extend_from_slice(&(instances.len() as u32).to_le_bytes());
-    for (k, inst) in instances.iter().enumerate() {
+    for inst in &instances {
         let (funcs, entries) = cases::lift_functions(inst);
         if wasm {
             let addrs: std::collections::BTreeSet<u32> = funcs.iter().map(|f| f.addr).collect();
@@ -177,38 +167,9 @@ fn real_main() -> Result<bool, String> {
             bundle.extend_from_slice(&(blob.len() as u32).to_le_bytes());
             bundle.extend_from_slice(&blob);
         }
-        let (d, code, n) = cases::lift_program(&funcs, &entries, k);
-        decls.push_str(&d);
-        src.push_str(&code);
-        counts.push(n);
-        if src.len() > 4_000_000 || k + 1 == instances.len() {
-            let name = format!("cases_{}.c", c_files.len());
-            let body = format!("#include \"rc/dispatch.h\"\n{decls}\n{src}");
-            fs::write(gen_dir.join(&name), body).map_err(|e| e.to_string())?;
-            c_files.push(gen_dir.join(name));
-            src.clear();
-            decls.clear();
-        }
     }
-    for (k, _) in instances.iter().enumerate() {
-        let _ = writeln!(
-            table,
-            "extern const rc_fn_entry p{k}_table[]; void p{k}_{CODE:08x}(rc_cpu *c);"
-        );
-    }
-    table.push_str("const rc_program rc_programs[] = {\n");
-    for (k, n) in counts.iter().enumerate() {
-        let _ = writeln!(table, "    {{p{k}_{CODE:08x}, p{k}_table, {n}u}},");
-    }
-    let _ = writeln!(
-        table,
-        "}};\nconst uint32_t rc_program_count = {};",
-        instances.len()
-    );
-    fs::write(gen_dir.join("programs.c"), table).map_err(|e| e.to_string())?;
-    c_files.push(gen_dir.join("programs.c"));
 
-    build(&root, &work, &c_files, compiler.is_some())?;
+    build(&root, &work)?;
     let bundle_path = work.join("native.bundle");
     if compiler.is_some() {
         fs::write(&bundle_path, &bundle).map_err(|e| e.to_string())?;
@@ -258,10 +219,7 @@ fn real_main() -> Result<bool, String> {
     };
     let reference =
         execute(&work.join("ref32"), &[], &input).map_err(|e| crashed("reference", e))?;
-    let mut backends = vec![(
-        "C",
-        execute(&work.join("harness"), &[], &input).map_err(|e| crashed("lifted C", e))?,
-    )];
+    let mut backends = Vec::new();
     if compiler.is_some() {
         let arg = bundle_path.to_string_lossy().into_owned();
         backends.push((
@@ -408,20 +366,19 @@ fn coverage(exe: &Path, instances: &[Instance]) -> Result<bool, String> {
     Ok(missing.is_empty())
 }
 
-/// The runtime sources the harness links.
-const RUNTIME: [&str; 1] = ["log.c"];
-
-/// The modules of the runtime that are in Rust, as the static library the harness links.
-fn rust_runtime(root: &Path) -> Result<PathBuf, String> {
+/// The runtime, as the static library the harness links.
+fn runtime(root: &Path) -> Result<PathBuf, String> {
     let target = root.join("build/difftest/cargo");
     run(
         Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
             .args([
-                "build",
+                "rustc",
                 "--release",
                 "--quiet",
                 "-p",
                 "rc-runtime",
+                "--crate-type",
+                "staticlib",
                 "--target-dir",
             ])
             .arg(&target)
@@ -430,7 +387,8 @@ fn rust_runtime(root: &Path) -> Result<PathBuf, String> {
     Ok(target.join("release/librc_runtime.a"))
 }
 
-fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<(), String> {
+/// The reference runner (32-bit code) and the harness.
+fn build(root: &Path, work: &Path) -> Result<(), String> {
     let td = root.join("tools/difftest");
     let clang = std::env::var("CC32").unwrap_or_else(|_| "clang".into());
     run(Command::new(&clang)
@@ -453,82 +411,14 @@ fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<
         .arg(td.join("ref32.c"))
         .arg("-o")
         .arg(work.join("ref32")))?;
-
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-    let inc = |c: &mut Command| {
-        c.arg("-std=c11")
-            .arg("-O2")
-            .arg("-I")
-            .arg(root.join("runtime/include"))
-            .arg("-I")
-            .arg(&td);
-    };
-    let runtime = rust_runtime(root)?;
-    let mut objs = Vec::new();
-    let mut sources: Vec<PathBuf> = c_files.to_vec();
-    for s in RUNTIME {
-        sources.push(root.join("runtime/src").join(s));
-    }
-    sources.push(td.join("harness.c"));
-    let mut children = Vec::new();
-    for s in &sources {
-        let o = work.join(format!(
-            "{}.o",
-            s.file_name().and_then(|n| n.to_str()).unwrap_or("x")
-        ));
-        let mut c = Command::new(&cc);
-        inc(&mut c);
-        c.arg("-c").arg(s).arg("-o").arg(&o).stderr(Stdio::piped());
-        children.push((s.clone(), c.spawn().map_err(|e| e.to_string())?));
-        objs.push(o);
-    }
-    for (s, ch) in children {
-        let out = ch.wait_with_output().map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(format!(
-                "compiling {}:\n{}",
-                s.display(),
-                String::from_utf8_lossy(&out.stderr)
-            ));
-        }
-    }
+    let runtime = runtime(root)?;
     run(Command::new(&cc)
-        .args(&objs)
-        .arg(&runtime)
-        .args(["-lm", "-lpthread", "-ldl"])
-        .arg("-o")
-        .arg(work.join("harness")))?;
-    if !native {
-        return Ok(());
-    }
-    // The native harness: the runtime and the harness, no generated C.
-    let mut nobjs = Vec::new();
-    for s in RUNTIME {
-        let o = work.join(format!("native-{s}.o"));
-        let mut c = Command::new(&cc);
-        inc(&mut c);
-        run(c
-            .arg("-c")
-            .arg(root.join("runtime/src").join(s))
-            .arg("-o")
-            .arg(&o))?;
-        nobjs.push(o);
-    }
-    let o = work.join("native-harness.o");
-    let mut c = Command::new(&cc);
-    inc(&mut c);
-    run(c
-        .arg("-DRC_NATIVE_HARNESS")
-        .arg("-c")
+        .args(["-std=c11", "-O2", "-I"])
+        .arg(&td)
         .arg(td.join("harness.c"))
-        .arg("-o")
-        .arg(&o))?;
-    nobjs.push(o);
-    run(Command::new(&cc)
-        .args(&nobjs)
         .arg(&runtime)
-        .args(["-lm", "-lpthread", "-ldl"])
-        .arg("-o")
+        .args(["-lm", "-lpthread", "-ldl", "-o"])
         .arg(work.join("harness-native")))
 }
 
@@ -547,14 +437,9 @@ fn have(prog: &str) -> bool {
 fn build_wasm(root: &Path, work: &Path) -> Result<(), String> {
     let td = root.join("tools/difftest");
     let mut c = Command::new("emcc");
-    c.args(["-std=c11", "-O2", "-DRC_NATIVE_HARNESS", "-I"])
-        .arg(root.join("runtime/include"))
-        .arg("-I")
-        .arg(&td);
-    for s in RUNTIME {
-        c.arg(root.join("runtime/src").join(s));
-    }
-    c.arg(td.join("harness.c"));
+    c.args(["-std=c11", "-O2", "-I"])
+        .arg(&td)
+        .arg(td.join("harness.c"));
     c.args([
         "-sENVIRONMENT=node",
         "-sNODERAWFS=1",

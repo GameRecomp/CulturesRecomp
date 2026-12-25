@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "cultures"
+description = "The five Cultures games in one program: add your copies, choose one, play"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rc-runtime = { path = "../runtime" }
+rc-hle = { path = "../hle" }
+rc-platform = { path = "../platform" }
+rc-convert = { path = "../recomp/crates/rc-convert" }
+rc-manifest.workspace = true
+rc-media.workspace = true
+rc-pe.workspace = true
+rc-emit-native.workspace = true
+
+[features]
+# SDL3 built from its sources and linked statically.
+vendored = ["rc-platform/vendored"]
+
+# Unsafe code: the guest CPU and memory the patches work on, and the start of the program.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

@@ -147,7 +147,7 @@ pub extern "C" fn rc_hle_gdi32() {
 /// Device queries.
 mod device {
     use super::*;
-    use crate::c;
+    use crate::host;
     use std::sync::atomic::AtomicU32;
 
     static BATCH_LIMIT: AtomicU32 = AtomicU32::new(20);
@@ -157,7 +157,7 @@ mod device {
     fn desktop_size() -> (i32, i32) {
         let (mut w, mut h) = (0, 0);
         // SAFETY: two integers to fill.
-        if unsafe { c::rc_plat_game_size(&mut w, &mut h) } {
+        if host::game_size(&mut w, &mut h) {
             (w.max(2048), h.max(1536))
         } else {
             (2048, 1536)

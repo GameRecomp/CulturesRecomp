@@ -9,7 +9,7 @@
 //! file system. Callbacks run from the message pump, where there is a guest CPU to call them.
 
 use crate::api::*;
-use crate::c;
+use crate::host;
 use crate::kernel32::file;
 use rc_runtime::{clock, imports, process};
 use std::sync::{Mutex, MutexGuard};
@@ -26,8 +26,8 @@ const SMP_STOPPED: i32 = 8;
 struct Voice {
     /// The handle the game holds.
     guest: u32,
-    sound: *mut c::Sound,
-    track: *mut c::Track,
+    sound: *mut host::Sound,
+    track: *mut host::Track,
     started: bool,
     /// Streams: called when playback ends.
     callback: u32,
@@ -39,7 +39,7 @@ struct Voice {
 /// gives a whole sound at once, which plays on a track.
 struct Sample {
     guest: u32,
-    pcm: *mut c::Pcm,
+    pcm: *mut host::Pcm,
     /// Bit 0: 16 bits, bit 1: stereo.
     format: u32,
     rate: u32,
@@ -59,8 +59,8 @@ struct Sample {
     /// On the virtual clock: bytes not yet played, and when that was.
     vqueued: u32,
     vtime: u64,
-    sound: *mut c::Sound,
-    track: *mut c::Track,
+    sound: *mut host::Sound,
+    track: *mut host::Track,
     /// 0 forever.
     loops: i32,
     /// End-of-sample callback.
@@ -104,14 +104,14 @@ fn miles() -> MutexGuard<'static, Miles> {
     lock(&MILES)
 }
 
-fn load_sound(data: &[u8]) -> *mut c::Sound {
+fn load_sound(data: &[u8]) -> *mut host::Sound {
     // SAFETY: the platform copies the data.
-    unsafe { c::rc_sound_load(data.as_ptr().cast(), data.len()) }
+    host::sound_load(data)
 }
 
-fn track_playing(t: *mut c::Track) -> bool {
+fn track_playing(t: *mut host::Track) -> bool {
     // SAFETY: a track of a live handle.
-    !t.is_null() && unsafe { c::rc_track_playing(t) }
+    !t.is_null() && unsafe { host::track_playing(t) }
 }
 
 impl Miles {
@@ -119,8 +119,7 @@ impl Miles {
         if !self.audio {
             let rate = if rate != 0 { rate } else { 22050 };
             // SAFETY: no requirements.
-            self.audio =
-                unsafe { c::rc_audio_open(rate as i32, if channels == 1 { 1 } else { 2 }) };
+            self.audio = host::audio_open(rate as i32, if channels == 1 { 1 } else { 2 });
             if self.audio && self.digital == 0 {
                 self.digital = vm::heap_alloc(0, 64, true);
             }
@@ -132,7 +131,7 @@ impl Miles {
     }
 
     /// A handle on `sound`; 0 if there is no room.
-    fn new_voice(&mut self, sound: *mut c::Sound, is_stream: bool) -> u32 {
+    fn new_voice(&mut self, sound: *mut host::Sound, is_stream: bool) -> u32 {
         if self.voices.len() == VOICES {
             return 0;
         }
@@ -141,7 +140,7 @@ impl Miles {
             guest,
             sound,
             // SAFETY: no requirements.
-            track: unsafe { c::rc_track_new() },
+            track: host::track_new(),
             started: false,
             callback: 0,
             ended_reported: false,
@@ -159,9 +158,9 @@ impl Miles {
         let shared = self.voices.iter().any(|o| o.sound == v.sound);
         // SAFETY: the voice's handles, freed once.
         unsafe {
-            c::rc_track_free(v.track);
+            host::track_free(v.track);
             if !shared {
-                c::rc_sound_free(v.sound);
+                host::sound_free(v.sound);
             }
         }
         vm::heap_free(v.guest);
@@ -204,7 +203,7 @@ impl Sample {
     fn close_stream(&mut self) {
         if !self.pcm.is_null() {
             // SAFETY: the sample's stream, freed once.
-            unsafe { c::rc_pcm_free(self.pcm) };
+            unsafe { host::pcm_free(self.pcm) };
             self.pcm = std::ptr::null_mut();
         }
     }
@@ -214,10 +213,10 @@ impl Sample {
         // SAFETY: the sample's handles, the sound freed once.
         unsafe {
             if !self.track.is_null() {
-                c::rc_track_stop(self.track);
+                host::track_stop(self.track);
             }
             if !self.sound.is_null() {
-                c::rc_sound_free(self.sound);
+                host::sound_free(self.sound);
                 self.sound = std::ptr::null_mut();
             }
         }
@@ -226,7 +225,7 @@ impl Sample {
     fn need_track(&mut self) {
         if self.track.is_null() {
             // SAFETY: no requirements.
-            self.track = unsafe { c::rc_track_new() };
+            self.track = host::track_new();
         }
     }
 
@@ -234,25 +233,25 @@ impl Sample {
         // SAFETY: the sample's handles.
         unsafe {
             if !self.pcm.is_null() {
-                c::rc_pcm_gain(self.pcm, self.volume);
+                host::pcm_gain(self.pcm, self.volume);
             }
             if !self.track.is_null() {
-                c::rc_track_gain(self.track, self.volume);
+                host::track_gain(self.track, self.volume);
             }
         }
     }
 
     /// The PCM stream for the current format, made when first needed.
-    fn stream(&mut self, audio: bool) -> *mut c::Pcm {
+    fn stream(&mut self, audio: bool) -> *mut host::Pcm {
         if self.pcm.is_null() && audio {
             let channels = if self.format & 2 != 0 { 2 } else { 1 };
             let bits = if self.format & 1 != 0 { 16 } else { 8 };
             // SAFETY: no requirements; the handle is the sample's.
             unsafe {
-                self.pcm = c::rc_pcm_open(self.rate as i32, channels, bits);
+                self.pcm = host::pcm_open(self.rate as i32, channels, bits);
                 if !self.pcm.is_null() {
-                    c::rc_pcm_gain(self.pcm, self.volume);
-                    c::rc_pcm_pause(self.pcm, self.status != SMP_PLAYING);
+                    host::pcm_gain(self.pcm, self.volume);
+                    host::pcm_pause(self.pcm, self.status != SMP_PLAYING);
                 }
             }
         }
@@ -263,7 +262,7 @@ impl Sample {
         let p = if paused { self.pcm } else { self.stream(audio) };
         if !p.is_null() {
             // SAFETY: the sample's stream.
-            unsafe { c::rc_pcm_pause(p, paused) };
+            unsafe { host::pcm_pause(p, paused) };
         }
     }
 
@@ -280,7 +279,7 @@ impl Sample {
         if !clock::is_virtual() {
             return if audio && !self.pcm.is_null() {
                 // SAFETY: the sample's stream.
-                unsafe { c::rc_pcm_queued(self.pcm) }
+                unsafe { host::pcm_queued(self.pcm) }
             } else {
                 0
             };
@@ -522,7 +521,7 @@ stdcall! {
             eprintln!("[sound] quick load ({size} bytes): {what}, {} loaded", m.voices.len());
         }
         if h == 0 && !sound.is_null() {
-            c::rc_sound_free(sound);
+            host::sound_free(sound);
         }
         h
     }
@@ -542,14 +541,14 @@ stdcall! {
         match miles().voice(h) {
             Some(v) => {
                 v.started = true;
-                c::rc_track_play(v.track, v.sound, loops as i32).into()
+                host::track_play(v.track, v.sound, loops as i32).into()
             }
             None => 0,
         }
     }
     fn quick_halt(c, h) {
         if let Some(v) = miles().voice(h) {
-            c::rc_track_stop(v.track);
+            host::track_stop(v.track);
         }
         0
     }
@@ -564,7 +563,7 @@ stdcall! {
     }
     fn quick_set_volume(c, h, volume, _extravol) {
         if let Some(v) = miles().voice(h) {
-            c::rc_track_gain(v.track, volume as f32 / 127.0);
+            host::track_gain(v.track, volume as f32 / 127.0);
         }
         0
     }
@@ -572,7 +571,7 @@ stdcall! {
     fn quick_set_speed(c, h, speed) {
         if let Some(v) = miles().voice(h) {
             if speed != 0 {
-                c::rc_track_speed(v.track, speed as f32 / 22050.0);
+                host::track_speed(v.track, speed as f32 / 22050.0);
             }
         }
         0
@@ -600,7 +599,7 @@ stdcall! {
             eprintln!("[sound] stream {}: {what}", String::from_utf8_lossy(&name));
         }
         if h == 0 && !sound.is_null() {
-            c::rc_sound_free(sound);
+            host::sound_free(sound);
         }
         h
     }
@@ -610,7 +609,7 @@ stdcall! {
     }
     fn start_stream(c, h) {
         if let Some(v) = miles().voice(h) {
-            c::rc_track_play(v.track, v.sound, 1);
+            host::track_play(v.track, v.sound, 1);
             v.started = true;
             v.ended_reported = false;
         }
@@ -618,13 +617,13 @@ stdcall! {
     }
     fn pause_stream(c, h, paused) {
         if let Some(v) = miles().voice(h) {
-            c::rc_track_pause(v.track, paused != 0);
+            host::track_pause(v.track, paused != 0);
         }
         0
     }
     fn set_stream_volume(c, h, volume) {
         if let Some(v) = miles().voice(h) {
-            c::rc_track_gain(v.track, volume as f32 / 127.0);
+            host::track_gain(v.track, volume as f32 / 127.0);
         }
         0
     }
@@ -653,7 +652,7 @@ stdcall! {
         s.close_stream();
         s.drop_sound();
         if !s.track.is_null() {
-            c::rc_track_free(s.track);
+            host::track_free(s.track);
         }
         vm::heap_free(s.guest);
         0
@@ -699,10 +698,10 @@ stdcall! {
         if !s.sound.is_null() {
             s.status = SMP_PLAYING;
             s.vstart = clock::peek_ms();
-            s.vleft = u64::from(c::rc_sound_ms(s.sound)) * s.loops.max(1) as u64;
-            c::rc_track_gain(s.track, s.volume);
+            s.vleft = u64::from(host::sound_ms(s.sound)) * s.loops.max(1) as u64;
+            host::track_gain(s.track, s.volume);
             if !clock::is_virtual() {
-                c::rc_track_play(s.track, s.sound, s.loops);
+                host::track_play(s.track, s.sound, s.loops);
             }
         } else {
             s.queued(audio);
@@ -722,7 +721,7 @@ stdcall! {
                 s.vleft = s.vleft.saturating_sub(clock::peek_ms() - s.vstart);
             }
             s.status = SMP_STOPPED;
-            c::rc_track_pause(s.track, true);
+            host::track_pause(s.track, true);
         } else {
             s.queued(audio);
             s.status = SMP_STOPPED;
@@ -739,7 +738,7 @@ stdcall! {
         if !s.sound.is_null() {
             s.status = SMP_PLAYING;
             s.vstart = clock::peek_ms();
-            c::rc_track_pause(s.track, false);
+            host::track_pause(s.track, false);
         } else {
             s.queued(audio);
             s.status = SMP_PLAYING;
@@ -750,13 +749,13 @@ stdcall! {
     fn end_sample(c, h) {
         if let Some(s) = miles().sample(h) {
             if !s.sound.is_null() {
-                c::rc_track_stop(s.track);
+                host::track_stop(s.track);
             }
             s.status = SMP_DONE;
             s.npending = 0;
             s.vqueued = 0;
             if !s.pcm.is_null() {
-                c::rc_pcm_clear(s.pcm);
+                host::pcm_clear(s.pcm);
             }
         }
         0
@@ -803,7 +802,7 @@ stdcall! {
             } else {
                 let p = s.stream(audio);
                 if !p.is_null() {
-                    c::rc_pcm_put(p, bytes(data, len as usize).as_ptr().cast(), len);
+                    host::pcm_put(p, bytes(data, len as usize).as_ptr().cast(), len);
                 }
             }
             s.last_len = len;

@@ -7,7 +7,7 @@
 
 use super::dls::{Envelope, Instrument, Wave};
 use super::segment::{Event, Kind, Segment, CHANNELS, PPQ};
-use crate::c;
+use crate::host;
 use std::sync::Arc;
 
 const RATE: u32 = 44100;
@@ -69,7 +69,7 @@ pub struct Player {
     channels: Vec<Channel>,
     voices: Vec<Voice>,
     playing: Vec<Play>,
-    out: *mut c::Pcm,
+    out: *mut host::Pcm,
     master: f32,
     /// Notes played, the ones no instrument region covered, and the loudest sample (traces).
     pub notes: u32,
@@ -300,7 +300,7 @@ impl Player {
         }
         // About 120 ms queued.
         // SAFETY: the player's stream.
-        while unsafe { c::rc_pcm_queued(self.out) } < RATE * 4 * 120 / 1000 {
+        while unsafe { host::pcm_queued(self.out) } < RATE * 4 * 120 / 1000 {
             let mut i = 0;
             while i < self.playing.len() {
                 if self.advance(segments, i, BLOCK) {
@@ -313,7 +313,7 @@ impl Player {
             let block = self.render();
             // SAFETY: the stream copies the block.
             unsafe {
-                c::rc_pcm_put(self.out, block.as_ptr().cast(), size_of_val(&block) as u32);
+                host::pcm_put(self.out, block.as_ptr().cast(), size_of_val(&block) as u32);
             }
             if self.playing.is_empty() {
                 break;
@@ -326,9 +326,9 @@ impl Player {
     pub fn play(&mut self, segments: &[Segment], segment: usize, secondary: bool) {
         if self.out.is_null() {
             // SAFETY: no requirements.
-            unsafe {
-                if c::rc_audio_open(RATE as i32, 2) {
-                    self.out = c::rc_pcm_open(RATE as i32, 2, 16);
+            {
+                if host::audio_open(RATE as i32, 2) {
+                    self.out = host::pcm_open(RATE as i32, 2, 16);
                 }
             }
             self.channels = vec![SILENT_CHANNEL; CHANNELS];
