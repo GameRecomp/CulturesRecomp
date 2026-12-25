@@ -58,9 +58,10 @@ pub fn stamp(version: &str, revision: &str) -> String {
     format!("{version}/{revision}")
 }
 
-/// The file name of the code made of `binaries` by the program built as `stamp`.
-pub fn name(stamp: &str, binaries: &[Loaded]) -> String {
-    let mut key = stamp.to_string();
+/// The file name of the code made of `binaries` for `target` (rc-emit-native's name of it) by
+/// the program built as `stamp`.
+pub fn name(stamp: &str, target: &str, binaries: &[Loaded]) -> String {
+    let mut key = format!("{stamp}/{target}");
     for b in binaries {
         key.push_str(&b.0.sha256);
     }

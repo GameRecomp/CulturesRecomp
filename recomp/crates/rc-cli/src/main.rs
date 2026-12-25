@@ -427,13 +427,14 @@ fn appimage(args: &[String]) -> Result<ExitCode, String> {
     };
     let read = |path: &String| std::fs::read(path).map_err(|e| format!("{path}: {e}"));
     let io = |e: std::io::Error| format!("{out}: {e}");
+    // Everything is read before the output is made.
+    let (runtime, program, icon) = (read(runtime)?, read(program)?, read(icon)?);
     let file = std::fs::File::create(out).map_err(io)?;
-    let mut image = rc_convert::appimage::AppImageWriter::new(&read(runtime)?, file).map_err(io)?;
+    let mut image = rc_convert::appimage::AppImageWriter::new(&runtime, file).map_err(io)?;
     let desktop = "[Desktop Entry]\nType=Application\nName=Cultures\nExec=AppRun\n\
                    Icon=cultures\nCategories=Game;StrategyGame;\nTerminal=false\n";
-    let icon = read(icon)?;
     for (name, mode, data) in [
-        ("AppRun", 0o755, &read(program)?[..]),
+        ("AppRun", 0o755, &program[..]),
         ("cultures.desktop", 0o644, desktop.as_bytes()),
         ("cultures.svg", 0o644, &icon),
         (".DirIcon", 0o644, &icon),

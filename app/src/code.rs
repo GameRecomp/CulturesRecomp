@@ -132,7 +132,8 @@ mod compiled {
                 dir.display()
             ));
         }
-        let name = shared::name(&build_stamp(), &binaries);
+        let host = Target::host().ok_or("no native code for this machine")?;
+        let name = shared::name(&build_stamp(), host.name(), &binaries);
         let file = cache.join(&name);
         for place in bundled.map(|b| b.join(&name)).iter().chain([&file]) {
             if let Ok(blob) = std::fs::read(place) {

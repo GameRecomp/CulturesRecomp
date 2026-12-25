@@ -147,7 +147,7 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
         if !code::holds(&binaries, exe) {
             continue;
         }
-        let blob_name = code::name(&stamp, &binaries);
+        let blob_name = code::name(&stamp, target.name(), &binaries);
         progress("lift", 0, 1);
         let lifted = code::lift(binaries, &info.id).map_err(failed)?;
         let blob = compile(target, &lifted)?;
