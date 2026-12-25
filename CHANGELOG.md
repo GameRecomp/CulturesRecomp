@@ -13,6 +13,7 @@ your own copy. Nothing of the games is included or downloaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,
   scaling filter, frame limit, mouse pointer, gamepad, touch gestures.
 - Gamepad and touch control.
+- The games' own graphics options show the level of detail only; the rest is in the settings menu.
 - Written in Rust on SDL3. No C compiler is needed to play.
 - Missions need less than a third of the processor time of the first translation: MMX as vector instructions,
   block copies in one go, jumps on the compared values.

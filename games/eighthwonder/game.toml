@@ -49,6 +49,14 @@ variants = ["gog-en", "gog-de"]
 [binary.patch]
 points = [
     0x00401255, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004c11e6, # options: video tab: the "Screen Resolution" heading
+    0x004c1313, # options: video tab: the resolution list
+    0x004c134c, # options: video tab: its scroll bar
+    0x004c1378, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004c14e6, # options: video tab: the "Mouse Cursor" heading
+    0x004c1546, # options: video tab: "Software"
+    0x004c1571, # options: video tab: "Hardware" is being made
+    0x004c116b, # options: a button made above is added
 ]
 
 [[binary]]
@@ -63,6 +71,14 @@ variants = ["gog-es"]
 [binary.patch]
 points = [
     0x0040125d, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004bf59f, # options: video tab: the "Screen Resolution" heading
+    0x004bf6cb, # options: video tab: the resolution list
+    0x004bf704, # options: video tab: its scroll bar
+    0x004bf730, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bf89e, # options: video tab: the "Mouse Cursor" heading
+    0x004bf8fe, # options: video tab: "Software"
+    0x004bf929, # options: video tab: "Hardware" is being made
+    0x004bf524, # options: a button made above is added
 ]
 
 [[binary]]
@@ -73,6 +89,18 @@ size = 1134592
 sha256 = "bdf07c34afe355b54be9dd512f4a267e79700d177d21d65c22f0ae8d460a9894"
 variants = ["gog-en"]
 
+[binary.patch]
+points = [
+    0x004bf4fa, # options: video tab: the "Screen Resolution" heading
+    0x004bf626, # options: video tab: the resolution list
+    0x004bf65f, # options: video tab: its scroll bar
+    0x004bf68b, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bf7f9, # options: video tab: the "Mouse Cursor" heading
+    0x004bf859, # options: video tab: "Software"
+    0x004bf884, # options: video tab: "Hardware" is being made
+    0x004bf47f, # options: a button made above is added
+]
+
 [[binary]]
 name = "GameMp.exe"
 role = "multiplayer"
@@ -81,6 +109,18 @@ size = 1142784
 sha256 = "f3d9715525d77306f3eb81498f098e433a5e605441add9d8fbb291be172fc407"
 variants = ["gog-de"]
 
+[binary.patch]
+points = [
+    0x004c116a, # options: video tab: the "Screen Resolution" heading
+    0x004c1297, # options: video tab: the resolution list
+    0x004c12d0, # options: video tab: its scroll bar
+    0x004c12fc, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004c146a, # options: video tab: the "Mouse Cursor" heading
+    0x004c14ca, # options: video tab: "Software"
+    0x004c14f5, # options: video tab: "Hardware" is being made
+    0x004c10ef, # options: a button made above is added
+]
+
 [[binary]]
 name = "GameMp.exe"
 role = "multiplayer"
@@ -88,6 +128,18 @@ treatment = "lift"
 size = 1134592
 sha256 = "0488895e8f0dbbddfb1dfac646c2631742bd71c7167c9cbc666058a093f1e815"
 variants = ["gog-es"]
+
+[binary.patch]
+points = [
+    0x004bf4fa, # options: video tab: the "Screen Resolution" heading
+    0x004bf626, # options: video tab: the resolution list
+    0x004bf65f, # options: video tab: its scroll bar
+    0x004bf68b, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bf7f9, # options: video tab: the "Mouse Cursor" heading
+    0x004bf859, # options: video tab: "Software"
+    0x004bf884, # options: video tab: "Hardware" is being made
+    0x004bf47f, # options: a button made above is added
+]
 
 [[binary]]
 name = "Editor.exe"

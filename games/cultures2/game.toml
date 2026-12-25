@@ -41,6 +41,14 @@ variants = ["gog-en", "gog-de"]
 [binary.patch]
 points = [
     0x00401259, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004aecd9, # options: video tab: the "Screen Resolution" heading
+    0x004aee06, # options: video tab: the resolution list
+    0x004aee3f, # options: video tab: its scroll bar
+    0x004aee6b, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004aefd9, # options: video tab: the "Mouse Cursor" heading
+    0x004af039, # options: video tab: "Software"
+    0x004af064, # options: video tab: "Hardware" is being made
+    0x004af443, # options: a button made above is added
 ]
 
 [[binary]]
@@ -52,6 +60,18 @@ sha256 = "01beaa3189791df220a30564f4ee261cede3a8935cb028cdbd22ab1eb7d4414a"
 variants = ["gog-en", "gog-de"]
 
 # --- libraries ---------------------------------------------------------------
+
+[binary.patch]
+points = [
+    0x004aecac, # options: video tab: the "Screen Resolution" heading
+    0x004aedd9, # options: video tab: the resolution list
+    0x004aee12, # options: video tab: its scroll bar
+    0x004aee3e, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004aefac, # options: video tab: the "Mouse Cursor" heading
+    0x004af00c, # options: video tab: "Software"
+    0x004af037, # options: video tab: "Hardware" is being made
+    0x004af416, # options: a button made above is added
+]
 
 [[binary]]
 name = "binkw32.dll"

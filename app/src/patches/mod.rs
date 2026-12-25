@@ -5,14 +5,17 @@
 
 mod c2engine;
 mod cultures1;
+mod options;
 
 /// The patches of the games on the Cultures 2 engine (Cultures 2, Northland, 8th Wonder, the
 /// Saga).
 pub fn c2engine() {
     c2engine::resolution();
+    options::c2engine();
 }
 
 pub fn cultures1() {
     cultures1::resolution();
     cultures1::cursor();
+    options::cultures1();
 }

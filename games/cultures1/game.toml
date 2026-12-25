@@ -63,6 +63,22 @@ points = [
     0x00497e4b, # resolution: the main loop, after the messages (the mode follows the window)
     0x004643e8, # resolution: the mission's list changes the mode (the choice is stored)
     0x00451fed, # resolution: a mission starts (the settings are read next)
+    0x0047671b, # options: a widget is filled from its layout entry (patches/options.rs)
+    0x0047a3b1, # options: a list has made its scroll bar
+    0x00473373, # options: the factory has made a widget
+    0x00473602, # options: the factory has made a widget
+    0x004736cb, # options: the factory has made a widget
+    0x0047370f, # options: the factory has made a widget
+    0x004737ab, # options: the factory has made a widget
+    0x004738e8, # options: the factory has made a widget
+    0x0047397d, # options: the factory has made a widget
+    0x00473391, # options: the factory goes on after adding it
+    0x00473620, # options: the factory goes on after adding it
+    0x004736dd, # options: the factory goes on after adding it
+    0x00473721, # options: the factory goes on after adding it
+    0x004737bd, # options: the factory goes on after adding it
+    0x004738fa, # options: the factory goes on after adding it
+    0x0047398f, # options: the factory goes on after adding it
 ]
 
 [[binary]]
@@ -89,6 +105,22 @@ points = [
     0x00497e4b, # resolution: the main loop, after the messages (the mode follows the window)
     0x004643e8, # resolution: the mission's list changes the mode (the choice is stored)
     0x00451fed, # resolution: a mission starts (the settings are read next)
+    0x0047671b, # options: a widget is filled from its layout entry (patches/options.rs)
+    0x0047a3b1, # options: a list has made its scroll bar
+    0x00473373, # options: the factory has made a widget
+    0x00473602, # options: the factory has made a widget
+    0x004736cb, # options: the factory has made a widget
+    0x0047370f, # options: the factory has made a widget
+    0x004737ab, # options: the factory has made a widget
+    0x004738e8, # options: the factory has made a widget
+    0x0047397d, # options: the factory has made a widget
+    0x00473391, # options: the factory goes on after adding it
+    0x00473620, # options: the factory goes on after adding it
+    0x004736dd, # options: the factory goes on after adding it
+    0x00473721, # options: the factory goes on after adding it
+    0x004737bd, # options: the factory goes on after adding it
+    0x004738fa, # options: the factory goes on after adding it
+    0x0047398f, # options: the factory goes on after adding it
 ]
 
 [[binary]]
@@ -117,6 +149,22 @@ points = [
     0x00498dab, # resolution: the main loop, after the messages (the mode follows the window)
     0x00464eae, # resolution: the mission's list changes the mode (the choice is stored)
     0x004527bd, # resolution: a mission starts (the settings are read next)
+    0x00477669, # options: a widget is filled from its layout entry (patches/options.rs)
+    0x0047b2f9, # options: a list has made its scroll bar
+    0x004742c2, # options: the factory has made a widget
+    0x00474551, # options: the factory has made a widget
+    0x0047461a, # options: the factory has made a widget
+    0x0047465e, # options: the factory has made a widget
+    0x004746fa, # options: the factory has made a widget
+    0x00474837, # options: the factory has made a widget
+    0x004748cc, # options: the factory has made a widget
+    0x004742e0, # options: the factory goes on after adding it
+    0x0047456f, # options: the factory goes on after adding it
+    0x0047462c, # options: the factory goes on after adding it
+    0x00474670, # options: the factory goes on after adding it
+    0x0047470c, # options: the factory goes on after adding it
+    0x00474849, # options: the factory goes on after adding it
+    0x004748de, # options: the factory goes on after adding it
 ]
 
 [[binary]]

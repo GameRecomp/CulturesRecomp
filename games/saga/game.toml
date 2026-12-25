@@ -34,6 +34,14 @@ variants = ["retail-de"]
 [binary.patch]
 points = [
     0x00401255, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004c223b, # options: video tab: the "Screen Resolution" heading
+    0x004c2368, # options: video tab: the resolution list
+    0x004c23a1, # options: video tab: its scroll bar
+    0x004c23cd, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004c253b, # options: video tab: the "Mouse Cursor" heading
+    0x004c259b, # options: video tab: "Software"
+    0x004c25c6, # options: video tab: "Hardware" is being made
+    0x004c21c0, # options: a button made above is added
 ]
 
 [[binary]]
@@ -48,6 +56,14 @@ variants = ["retail-de"]
 [binary.patch]
 points = [
     0x0040125d, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004bff20, # options: video tab: the "Screen Resolution" heading
+    0x004c004c, # options: video tab: the resolution list
+    0x004c0085, # options: video tab: its scroll bar
+    0x004c00b1, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004c021f, # options: video tab: the "Mouse Cursor" heading
+    0x004c027f, # options: video tab: "Software"
+    0x004c02aa, # options: video tab: "Hardware" is being made
+    0x004bfea5, # options: a button made above is added
 ]
 
 [[binary]]
@@ -57,6 +73,18 @@ treatment = "lift"
 size = 1150976
 sha256 = "5a3c57c045bdd9168e7e5b85d76656143bdfd85c87afc4edecf8c0dd0879257f"
 variants = ["retail-de"]
+
+[binary.patch]
+points = [
+    0x004c219f, # options: video tab: the "Screen Resolution" heading
+    0x004c22cc, # options: video tab: the resolution list
+    0x004c2305, # options: video tab: its scroll bar
+    0x004c2331, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004c249f, # options: video tab: the "Mouse Cursor" heading
+    0x004c24ff, # options: video tab: "Software"
+    0x004c252a, # options: video tab: "Hardware" is being made
+    0x004c2124, # options: a button made above is added
+]
 
 [[binary]]
 name = "Editor.exe"

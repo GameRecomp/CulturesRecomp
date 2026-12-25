@@ -49,6 +49,14 @@ variants = ["gog-en", "gog-de", "gog-es"]
 [binary.patch]
 points = [
     0x00401261, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
+    0x004bbc07, # options: video tab: the "Screen Resolution" heading
+    0x004bbd33, # options: video tab: the resolution list
+    0x004bbd6c, # options: video tab: its scroll bar
+    0x004bbd98, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bbf06, # options: video tab: the "Mouse Cursor" heading
+    0x004bbf66, # options: video tab: "Software"
+    0x004bbf91, # options: video tab: "Hardware" is being made
+    0x004bbb8c, # options: a button made above is added
 ]
 
 [[binary]]
@@ -59,6 +67,18 @@ size = 1175552
 sha256 = "698539de05c4b79c3731e438fbfffa39cc480e932a95c55656edee548e2c819d"
 variants = ["gog-en", "gog-es"]
 
+[binary.patch]
+points = [
+    0x004bc3c2, # options: video tab: the "Screen Resolution" heading
+    0x004bc4ee, # options: video tab: the resolution list
+    0x004bc527, # options: video tab: its scroll bar
+    0x004bc553, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bc6c1, # options: video tab: the "Mouse Cursor" heading
+    0x004bc721, # options: video tab: "Software"
+    0x004bc74c, # options: video tab: "Hardware" is being made
+    0x004bc347, # options: a button made above is added
+]
+
 [[binary]]
 name = "GameMp.exe"
 role = "multiplayer"
@@ -66,6 +86,18 @@ treatment = "lift"
 size = 1114112
 sha256 = "c2657bcf1e9c4707c8d984b52b63a8daae83bbd6f8d4c33c9afc07f9e0f14bdb"
 variants = ["gog-de"]
+
+[binary.patch]
+points = [
+    0x004bbb56, # options: video tab: the "Screen Resolution" heading
+    0x004bbc82, # options: video tab: the resolution list
+    0x004bbcbb, # options: video tab: its scroll bar
+    0x004bbce7, # options: video tab: the "Graphic Detail" heading is about to be made
+    0x004bbe55, # options: video tab: the "Mouse Cursor" heading
+    0x004bbeb5, # options: video tab: "Software"
+    0x004bbee0, # options: video tab: "Hardware" is being made
+    0x004bbadb, # options: a button made above is added
+]
 
 [[binary]]
 name = "Editor.exe"

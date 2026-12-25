@@ -20,6 +20,8 @@ pub struct FnEntry {
 
 const TABLES: usize = 16;
 const HOOKS: usize = 32;
+/// Every build's points are registered, whichever program runs.
+const POINTS: usize = 256;
 
 struct Registry {
     tables: Vec<&'static [FnEntry]>,
@@ -88,7 +90,7 @@ pub fn on_point(addr: u32, f: GuestFn) {
         p.1 = f;
         return;
     }
-    if r.points.len() == HOOKS {
+    if r.points.len() == POINTS {
         fatal("too many patch points");
     }
     r.points.push((addr, f));
