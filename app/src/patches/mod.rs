@@ -3,10 +3,13 @@
 //! for the lifter under `[binary.patch]` in the games' manifests. How each was found is in
 //! docs/RESEARCH.md ("Resolutions").
 
+mod button;
 mod c2engine;
 mod cultures1;
 mod options;
 mod pictures;
+
+pub use button::set_language;
 
 /// The patches of the games on the Cultures 2 engine (Cultures 2, Northland, 8th Wonder, the
 /// Saga).
@@ -14,6 +17,7 @@ pub fn c2engine() {
     c2engine::resolution();
     options::c2engine();
     pictures::register();
+    button::register();
 }
 
 pub fn cultures1() {

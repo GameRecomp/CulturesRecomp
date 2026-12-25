@@ -43,6 +43,8 @@ pub(crate) struct Video {
     view: View,
     /// The rows a video's frames had cut off last.
     bars: i32,
+    /// Frames shown since the time `.0` (ms), and the rate of the period before.
+    counted: (u64, u32, u32),
 }
 
 /// The part of the frame shown (`rows` cut off above and below) in a box of the proportions
@@ -127,6 +129,7 @@ pub(crate) fn video() -> &'static mut Video {
         shown: Vec::new(),
         view: View::default(),
         bars: 0,
+        counted: (0, 0, 0),
     })
 }
 
@@ -730,6 +733,42 @@ impl Video {
     }
 }
 
+impl Video {
+    /// Count a frame shown, and write the rate in the top left corner of the picture.
+    ///
+    /// # Safety
+    /// The renderer exists.
+    unsafe fn draw_rate(&mut self) {
+        // SAFETY: no requirements.
+        let now = unsafe { SDL_GetTicks() };
+        let (since, frames, rate) = &mut self.counted;
+        *frames += 1;
+        if now - *since >= 500 {
+            *rate = (u64::from(*frames) * 1000 / (now - *since).max(1)) as u32;
+            (*since, *frames) = (now, 0);
+        }
+        let text = CString::new(format!("{rate} FPS")).unwrap_or_default();
+        let width = 8.0 * text.as_bytes().len() as f32;
+        // In the picture's coordinates, the built-in font (8 pixels) larger on a large frame.
+        let scale = (self.frame.1 / 360).max(1) as f32;
+        // SAFETY: the caller's renderer; a string of its length.
+        unsafe {
+            SDL_SetRenderScale(self.renderer, scale, scale);
+            SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255);
+            let back = SDL_FRect {
+                x: 2.0,
+                y: 2.0,
+                w: width + 4.0,
+                h: 12.0,
+            };
+            SDL_RenderFillRect(self.renderer, &back);
+            SDL_SetRenderDrawColor(self.renderer, 255, 255, 0, 255);
+            SDL_RenderDebugText(self.renderer, 4.0, 4.0, text.as_ptr());
+            SDL_SetRenderScale(self.renderer, 1.0, 1.0);
+        }
+    }
+}
+
 /// The kept frame, of this size, onto the window.
 fn show_kept(width: i32, height: i32) {
     let v = video();
@@ -749,6 +788,9 @@ fn show_kept(width: i32, height: i32) {
         SDL_SetRenderDrawColor(v.renderer, 0, 0, 0, 255);
         SDL_RenderClear(v.renderer);
         v.copy_view();
+        if v.display.show_fps {
+            v.draw_rate();
+        }
         SDL_RenderPresent(v.renderer);
     }
     v.follow_cursor();

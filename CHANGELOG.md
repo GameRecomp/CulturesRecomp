@@ -13,6 +13,8 @@ your own copy. Nothing of the games is included or downloaded.
   are stored once.
 - On a wide screen the pictures before the main menu and the loading screen keep their shape, with black at the
   sides; movies are shown without the black bars built into them.
+- Cultures 2, Northland, 8th Wonder and the Saga: a "Recomp Options" button in the game's options window opens
+  the settings. The settings can show the frames per second.
 - The web page also offers the program for each system to download.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.

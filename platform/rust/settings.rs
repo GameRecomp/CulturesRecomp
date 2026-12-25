@@ -32,6 +32,8 @@ pub struct Display {
     pub gamepad: bool,
     /// A long press is a right click, and two fingers dragged scroll the map.
     pub touch_gestures: bool,
+    /// The frames a second, shown in the top left corner.
+    pub show_fps: bool,
 }
 
 impl Default for Display {
@@ -48,6 +50,7 @@ impl Default for Display {
             pixel_art: false,
             gamepad: true,
             touch_gestures: true,
+            show_fps: false,
         }
     }
 }
@@ -101,6 +104,7 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
         // an older settings.ini: now `window x1.5`
         "game_scale" => d.game_scale = scale_tenths(value),
         "hardware_cursor" => d.hardware_cursor = yes(value),
+        "show_fps" => d.show_fps = yes(value),
         "resolution" => {
             let follow = value
                 .strip_prefix("window")
@@ -207,6 +211,7 @@ pub fn display_load(user_dir: Option<&Path>) {
         ("RC_FPS", "fps"),
         ("RC_GAME_SCALE", "game_scale"),
         ("RC_HARDWARE_CURSOR", "hardware_cursor"),
+        ("RC_SHOW_FPS", "show_fps"),
     ] {
         if let Ok(v) = std::env::var(variable) {
             if !v.is_empty() {

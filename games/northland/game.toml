@@ -60,6 +60,8 @@ points = [
     0x00402559, # pictures: the loading screen is stretched to the screen
     0x00402bd7, # pictures: the title and pre pictures is stretched to the screen
     0x0048c924, # pictures: the text screen is stretched to the screen
+    0x004ba48e, # recomp button: the options window hears a command
+    0x004bc385, # recomp button: "Restart Game" has been added
 ]
 
 [[binary]]
@@ -83,6 +85,8 @@ points = [
     0x0040258b, # pictures: the loading screen is stretched to the screen
     0x004033e6, # pictures: the title and pre pictures is stretched to the screen
     0x0048d0ec, # pictures: the text screen is stretched to the screen
+    0x004bac49, # recomp button: the options window hears a command
+    0x004bcb40, # recomp button: "Restart Game" has been added
 ]
 
 [[binary]]
@@ -106,6 +110,8 @@ points = [
     0x00402529, # pictures: the loading screen is stretched to the screen
     0x00402ba7, # pictures: the title and pre pictures is stretched to the screen
     0x0048c89c, # pictures: the text screen is stretched to the screen
+    0x004ba3dd, # recomp button: the options window hears a command
+    0x004bc2d4, # recomp button: "Restart Game" has been added
 ]
 
 [[binary]]

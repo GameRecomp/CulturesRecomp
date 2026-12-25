@@ -727,6 +727,13 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
     }
 }
 
+static MENU_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open the settings menu at the next call for input (a game's own button for it).
+pub fn request_menu() {
+    MENU_REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The settings menu over the waiting game; the event it leaves behind.
 fn open_menu() -> Option<Event> {
     use crate::menu::{self, Choice};
@@ -772,6 +779,11 @@ pub fn poll() -> Option<Event> {
     }
     gamepad_sticks(now);
     if std::mem::take(&mut INPUT.get().menu_wanted) {
+        if let Some(e) = open_menu() {
+            return Some(e);
+        }
+    }
+    if MENU_REQUESTED.swap(false, std::sync::atomic::Ordering::Relaxed) {
         if let Some(e) = open_menu() {
             return Some(e);
         }

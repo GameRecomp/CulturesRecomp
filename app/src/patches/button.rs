@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT
+//! A button of the program's own in the games' menus, which opens its settings. On the C2
+//! engine it is the third on the options window's "General" page, below "Exit Game" and
+//! "Restart Game", made as they are with the engine's own functions; its command is one the
+//! window does not know, seen where the window hears it. The addresses are in the manifests
+//! (`[binary.patch] points`) and here.
+
+use std::sync::OnceLock;
+
+use rc_runtime::cpu::{Cpu, EBP, ECX, ESI, ESP};
+use rc_runtime::{dispatch, imports, mem, vm};
+
+/// Where a build hears a command and has added "Restart Game", and its functions: `new`, the
+/// text of a number, the button's constructor, the window's "add".
+#[derive(Clone, Copy)]
+struct Build {
+    command: u32,
+    added: u32,
+    new: u32,
+    ctor: u32,
+    add: u32,
+}
+
+const fn build(command: u32, added: u32, new: u32, _text: u32, ctor: u32, add: u32) -> Build {
+    Build {
+        command,
+        added,
+        new,
+        ctor,
+        add,
+    }
+}
+
+const BUILDS: [Build; 13] = [
+    build(
+        0x004a_d55a,
+        0x004a_f448,
+        0x004d_0d2d,
+        0x004c_cdf7,
+        0x004a_6bf5,
+        0x0046_c06f,
+    ), // cultures2 Cultures2.exe e3ba0b22
+    build(
+        0x004a_d52d,
+        0x004a_f41b,
+        0x004c_ffbd,
+        0x004c_c07b,
+        0x004a_6be3,
+        0x0046_c00c,
+    ), // cultures2 Cultures2MP.exe 01beaa31
+    build(
+        0x004b_fa55,
+        0x004c_1965,
+        0x004e_5ddd,
+        0x004e_1e27,
+        0x004b_8da2,
+        0x0047_85b1,
+    ), // eighthwonder Game.exe 7ea1ff9d
+    build(
+        0x004b_dd81,
+        0x004b_fc78,
+        0x004e_281d,
+        0x004d_e879,
+        0x004b_7182,
+        0x0047_743a,
+    ), // eighthwonder GameMp.exe bdf07c34
+    build(
+        0x004b_a48e,
+        0x004b_c385,
+        0x004d_f7bd,
+        0x004d_b825,
+        0x004b_36ee,
+        0x0047_4818,
+    ), // northland Game.exe 538fce0d
+    build(
+        0x004b_ac49,
+        0x004b_cb40,
+        0x004d_ee1d,
+        0x004d_ae7f,
+        0x004b_3eec,
+        0x0047_4ff8,
+    ), // northland GameMp.exe 698539de
+    build(
+        0x004c_0aaa,
+        0x004c_29ba,
+        0x004e_7efd,
+        0x004e_3f3a,
+        0x004b_9dbb,
+        0x0047_947e,
+    ), // saga Game.exe 1ac4f291
+    build(
+        0x004c_0a0e,
+        0x004c_291e,
+        0x004e_5b5d,
+        0x004e_1b9c,
+        0x004b_9d1f,
+        0x0047_93be,
+    ), // saga GameMp.exe 5a3c57c0
+    build(
+        0x004b_e7a7,
+        0x004c_069e,
+        0x004e_55bd,
+        0x004e_1604,
+        0x004b_7ba4,
+        0x0047_7d18,
+    ), // saga GameSaga.exe a712d51a
+    build(
+        0x004b_f9d9,
+        0x004c_18e9,
+        0x004e_498d,
+        0x004e_09d5,
+        0x004b_8d0a,
+        0x0047_8560,
+    ), // 8th_wonder_german GameMp.exe f3d97155
+    build(
+        0x004b_de26,
+        0x004b_fd1d,
+        0x004e_3c3d,
+        0x004d_fc99,
+        0x004b_720a,
+        0x0047_74c2,
+    ), // 8th_wonder_spanish Game.exe 5d0c5751
+    build(
+        0x004b_dd81,
+        0x004b_fc78,
+        0x004e_281d,
+        0x004d_e879,
+        0x004b_7182,
+        0x0047_743a,
+    ), // 8th_wonder_spanish GameMp.exe 0488895e
+    build(
+        0x004b_a3dd,
+        0x004b_c2d4,
+        0x004d_e3ad,
+        0x004d_a411,
+        0x004b_365f,
+        0x0047_47a8,
+    ), // northland_german GameMp.exe c2657bcf
+];
+
+/// The button's command; the engine's "Exit Game" and "Restart Game" are 0x32c8 and 0x32c9.
+const COMMAND: u32 = 0x32ca;
+/// What a button sends with its command.
+const CLICKED: u32 = 0x800;
+/// The size of the engine's button object.
+const BUTTON: u32 = 0x60;
+/// Where the page lays out its rectangle (x, y, width, height), below `ebp`.
+const RECT: u32 = 0x10;
+
+static LABEL: OnceLock<&'static str> = OnceLock::new();
+
+/// The button's text in the game's language, by the variant's code.
+pub fn set_language(code: &str) {
+    let label = match code {
+        "de" => "Recomp Optionen",
+        "es" => "Opciones Recomp",
+        "fr" => "Options Recomp",
+        "it" => "Opzioni Recomp",
+        "pl" => "Opcje Recomp",
+        _ => "Recomp Options",
+    };
+    let _ = LABEL.set(label);
+}
+
+/// The label as a string of the program's.
+fn guest_label() -> u32 {
+    static AT: OnceLock<u32> = OnceLock::new();
+    *AT.get_or_init(|| {
+        let text = LABEL.get().copied().unwrap_or("Recomp Options");
+        let at = vm::heap_alloc(0, text.len() as u32 + 1, true);
+        for (i, b) in text.bytes().enumerate() {
+            mem::st8(at + i as u32, b);
+        }
+        at
+    })
+}
+
+/// Make the button and add it to the window `esi`, in the rectangle laid out next.
+///
+/// # Safety
+/// `c` is the calling guest thread's CPU, in the page's function.
+unsafe fn make(c: *mut Cpu, b: Build) {
+    let registers = (*c).r;
+    // `new` is cdecl: its argument is ours to take off the stack.
+    imports::call_guest(c, b.new, &[BUTTON]);
+    let button = (*c).r[rc_runtime::cpu::EAX];
+    (*c).r = registers;
+    if button != 0 {
+        let window = registers[ESI];
+        let rect = registers[EBP].wrapping_sub(RECT);
+        // Both are methods: the object in `ecx`, their arguments theirs to take off.
+        (*c).r[ECX] = button;
+        imports::call_guest(c, b.ctor, &[rect, guest_label(), COMMAND, window]);
+        (*c).r = registers;
+        (*c).r[ECX] = window;
+        imports::call_guest(c, b.add, &[button]);
+        (*c).r = registers;
+    }
+    debug_assert_eq!((*c).r[ESP], registers[ESP]);
+}
+
+unsafe extern "C" fn added(c: *mut Cpu) {
+    if let Some(&b) = BUILDS.iter().find(|b| b.added == (*c).eip) {
+        make(c, b);
+    }
+}
+
+unsafe extern "C" fn command(c: *mut Cpu) {
+    let c = &*c;
+    let argument = |n: u32| mem::ld32(c.r[ESP] + 4 * n);
+    if argument(1) == CLICKED && argument(2) == COMMAND {
+        rc_platform::request_menu();
+    }
+}
+
+pub fn register() {
+    for b in BUILDS {
+        dispatch::on_point(b.added, added);
+        dispatch::on_point(b.command, command);
+    }
+}

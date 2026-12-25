@@ -15,7 +15,7 @@ pub mod text;
 pub mod ui;
 mod video;
 
-pub use input::{poll, text_input};
+pub use input::{poll, request_menu, text_input};
 pub use settings::{display_load, display_store, game_size, Display};
 pub use video::*;
 

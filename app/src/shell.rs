@@ -125,6 +125,11 @@ pub fn run(run: Run) -> Result<i32, String> {
         0,
     )?;
     let language = install_language(&run.dir, &id.variant);
+    let code = library::info_file(&run.dir)
+        .and_then(|info| language::code_in(&info))
+        .or_else(|| id.variant.rsplit('-').next())
+        .unwrap_or("en");
+    crate::patches::set_language(code);
     let _ = GAME.set(game);
     let _ = LANGUAGE.set(language);
     let version = env!("CARGO_PKG_VERSION");
