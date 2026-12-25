@@ -71,6 +71,9 @@ mod helper {
     pub const FSTSW: i32 = 5;
     /// `void (rc_cpu *c, uint32_t addr)`: a patch point, on the state in `c`.
     pub const POINT: i32 = 6;
+    /// `void (rc_cpu *c, uint32_t code)`: a repeated string copy or fill, on the registers in
+    /// `c` (`code`: the element's bytes, plus 16 to fill).
+    pub const STRING: i32 = 8;
 }
 
 /// What a trap reports (the `kind` argument of the trap helper).
@@ -1036,11 +1039,14 @@ impl<'a, 'b> Emitter<'a, 'b> {
             }
             S::Helper(h) => {
                 self.spill(false);
-                let idx = match h {
-                    Helper::Cpuid => helper::CPUID,
-                    Helper::Rdtsc => helper::RDTSC,
+                match h {
+                    Helper::Cpuid => self.helper(helper::CPUID, &[], false),
+                    Helper::Rdtsc => self.helper(helper::RDTSC, &[], false),
+                    Helper::RepString { fill, bytes } => {
+                        let code = self.c32(u32::from(*bytes) | u32::from(*fill) << 4);
+                        self.helper(helper::STRING, &[code], false)
+                    }
                 };
-                self.helper(idx, &[], false);
                 self.load_state(false);
             }
             S::Fpu(op) => {

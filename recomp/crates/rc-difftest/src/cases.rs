@@ -638,6 +638,10 @@ impl Instance {
                 Kind::Str => {
                     s.regs[6] = WINDOW + 0x200 + rng.below(0x40);
                     s.regs[7] = WINDOW + 0x500 + rng.below(0x40);
+                    // A third overlap by a few bytes: a forward copy then repeats a pattern.
+                    if rng.below(3) == 0 {
+                        s.regs[7] = s.regs[6] + rng.below(17) - 8;
+                    }
                     s.regs[1] = rng.below(20);
                     if rng.below(2) == 0 {
                         s.eflags |= 0x400;

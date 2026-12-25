@@ -114,7 +114,7 @@ mod wasm {
 
     #[no_mangle]
     pub extern "C" fn rc_wasm_helpers() -> *const u32 {
-        static SLOTS: std::sync::OnceLock<[u32; 8]> = std::sync::OnceLock::new();
+        static SLOTS: std::sync::OnceLock<[u32; 9]> = std::sync::OnceLock::new();
         SLOTS.get_or_init(native::helper_slots).as_ptr()
     }
 

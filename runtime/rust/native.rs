@@ -6,7 +6,7 @@
 //! page instantiates against this program's memory and function table. Its tables are a blob
 //! without code: a function's offset is its index, its pointer the slot `table_base + index`.
 
-use crate::cpu::{Cpu, EAX, EBX, ECX, EDX};
+use crate::cpu::{Cpu, EAX, EBX, ECX, EDI, EDX, ESI};
 use crate::dispatch::{self, FnEntry, GuestFn};
 use crate::log::fatal;
 use crate::{mem, mmx};
@@ -156,11 +156,66 @@ unsafe extern "C" fn h_fpu(c: *mut Cpu, code: u32, a: u32) {
     }
 }
 
+/// `rep movs` / `rep stos` in one go, as the CPU's effect: forwards, a block at once unless the
+/// destination lies within what is still to be read (which repeats a pattern); else one element
+/// after the other.
+unsafe extern "C" fn h_string(c: *mut Cpu, code: u32) {
+    let c = &mut *c;
+    let (size, fill) = (code & 15, code & 16 != 0);
+    let count = c.r[ECX];
+    let (from, to) = (c.r[ESI], c.r[EDI]);
+    let total = u64::from(count) * u64::from(size);
+    let inside = |a: u32| u64::from(a) + total <= 1 << 32;
+    let overlaps = !fill && to.wrapping_sub(from) != 0 && u64::from(to.wrapping_sub(from)) < total;
+    let step = if c.df != 0 { size.wrapping_neg() } else { size };
+    if c.df == 0 && inside(to) && (fill || inside(from)) && !overlaps {
+        let dest = c.mem.wrapping_add(to as usize);
+        if !fill {
+            std::ptr::copy(c.mem.wrapping_add(from as usize), dest, total as usize);
+        } else {
+            let value = c.r[EAX];
+            match size {
+                1 => std::ptr::write_bytes(dest, value as u8, count as usize),
+                2 => (0..count as usize)
+                    .for_each(|i| dest.cast::<u16>().add(i).write_unaligned(value as u16)),
+                _ => (0..count as usize)
+                    .for_each(|i| dest.cast::<u32>().add(i).write_unaligned(value)),
+            }
+        }
+    } else {
+        for i in 0..count {
+            let offset = step.wrapping_mul(i);
+            let source = c.mem.wrapping_add(from.wrapping_add(offset) as usize);
+            let dest = c.mem.wrapping_add(to.wrapping_add(offset) as usize);
+            let value = if fill {
+                c.r[EAX]
+            } else {
+                match size {
+                    1 => u32::from(source.read()),
+                    2 => u32::from(source.cast::<u16>().read_unaligned()),
+                    _ => source.cast::<u32>().read_unaligned(),
+                }
+            };
+            match size {
+                1 => dest.write(value as u8),
+                2 => dest.cast::<u16>().write_unaligned(value as u16),
+                _ => dest.cast::<u32>().write_unaligned(value),
+            }
+        }
+    }
+    let moved = step.wrapping_mul(count);
+    if !fill {
+        c.r[ESI] = from.wrapping_add(moved);
+    }
+    c.r[EDI] = to.wrapping_add(moved);
+    c.r[ECX] = 0;
+}
+
 unsafe extern "C" fn h_mmx(_c: *mut Cpu, op: u32, a: u64, b: u64) -> u64 {
     mmx::apply(op, a, b).unwrap_or_else(|| fatal(&format!("native code: MMX operation {op}")))
 }
 
-struct Helpers([*const (); 8]);
+struct Helpers([*const (); 9]);
 // SAFETY: function addresses, never written after they are made.
 unsafe impl Send for Helpers {}
 unsafe impl Sync for Helpers {}
@@ -177,6 +232,7 @@ fn helpers() -> &'static Helpers {
             h_fstsw as *const (),
             h_point as *const (),
             h_mmx as *const (),
+            h_string as *const (),
         ])
     })
 }
@@ -423,6 +479,6 @@ pub fn modules() -> Option<&'static [CString]> {
 }
 
 /// The function-table slots of the helpers, which a browser's module imports.
-pub fn helper_slots() -> [u32; 8] {
+pub fn helper_slots() -> [u32; 9] {
     helpers().0.map(|p| p as usize as u32)
 }

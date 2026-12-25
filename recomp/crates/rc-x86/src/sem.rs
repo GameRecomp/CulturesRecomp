@@ -1275,6 +1275,14 @@ impl Cx {
             }
             Ok(())
         };
+        // A copy or fill repeats ECX times whatever it meets: one block for the runtime.
+        if rep.is_some() && matches!(op, M::Movsb | M::Stosb) {
+            self.stmts.push(S::Helper(Helper::RepString {
+                fill: op == M::Stosb,
+                bytes: w.bytes() as u8,
+            }));
+            return Ok(());
+        }
         match rep {
             None => step(self),
             Some(until) => {
