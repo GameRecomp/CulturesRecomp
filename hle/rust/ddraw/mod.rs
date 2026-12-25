@@ -679,8 +679,12 @@ unsafe fn set_mode(w: u32, h: u32, bpp: u32) {
         (d.w, d.h, d.bpp) = (w, h, bpp);
         d.hwnd
     };
-    let hwnd = if hwnd != 0 { hwnd } else { c::rc_main_window() };
-    c::rc_window_resize(hwnd, w as i32, h as i32);
+    let hwnd = if hwnd != 0 {
+        hwnd
+    } else {
+        crate::user32::window::main_window()
+    };
+    crate::user32::window::resize_to_screen(hwnd, w as i32, h as i32);
     if trace(c"ddraw") {
         eprintln!("[ddraw] display mode {w}x{h}x{bpp}");
     }
@@ -691,7 +695,7 @@ fn directdraw(v: usize, out: u32) {
     static WATCHING: AtomicBool = AtomicBool::new(false);
     if !WATCHING.swap(true, Relaxed) {
         // SAFETY: a hook with the signature asked for.
-        unsafe { c::rc_add_pump_hook(flush) };
+        crate::user32::input::add_pump_hook(flush);
     }
     let mut d = display();
     if d.directdraw == 0 {
@@ -954,14 +958,23 @@ stdcall! {
             let s = d.surface(this).1;
             (s, d.palette_of(&s).copied())
         };
-        let palette = palette.as_ref().map_or(std::ptr::null(), |p| p.as_ptr());
-        let [r, g, b, _] = s.masks;
-        st32(out, gdi32::rc_gdi_surface_dc(s.pixels, s.w, s.h, s.pitch, s.bpp, r, g, b, palette));
+        let [rmask, gmask, bmask, _] = s.masks;
+        let target = gdi32::types::Pixels {
+            pixels: s.pixels,
+            w: s.w,
+            h: s.h,
+            pitch: s.pitch,
+            bpp: s.bpp,
+            rmask,
+            gmask,
+            bmask,
+        };
+        st32(out, gdi32::surface_dc(target, palette.as_ref()));
         DD_OK
     }
     fn release_dc(c, this, dc) {
         let o = display().this(this, Kind::Surface);
-        gdi32::rc_gdi_release_surface_dc(dc);
+        gdi32::free_dc(dc);
         present_if_primary(o);
         DD_OK
     }

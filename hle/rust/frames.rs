@@ -131,7 +131,7 @@ impl Script {
                     let (mut x, mut y) = self.pointer.unwrap_or_default();
                     if self.pointer.is_none() {
                         // SAFETY: two integers to fill.
-                        unsafe { c::rc_input_mouse(&mut x, &mut y) };
+                        (x, y) = crate::user32::input::mouse();
                     }
                     (e.x, e.y) = (x, y);
                     if what == "wheel" {
@@ -231,7 +231,7 @@ pub fn presented(frame: u32) {
     };
     for e in &events {
         // SAFETY: an event of the platform's layout.
-        unsafe { c::rc_inject_event(e) };
+        crate::user32::input::inject(*e);
     }
     for (_, path) in screenshots().iter().filter(|s| s.0 == frame) {
         screenshot(frame, path);

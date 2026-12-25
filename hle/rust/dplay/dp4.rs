@@ -9,7 +9,6 @@
 
 use super::net::{self, Event, Net, Player, Session, NAME};
 use crate::api::*;
-use crate::c;
 use crate::kernel32::sync;
 use rc_runtime::{imports, process};
 use std::collections::VecDeque;
@@ -874,5 +873,5 @@ pub fn register_all() {
     register_class(c"{D1EB6D20-8923-11D0-9D97-00A0C90A43CB}", create);
     register_class(c"{2FE8F810-B2A5-11D0-A787-0000F803ABFC}", create_lobby);
     // SAFETY: a hook with the signature asked for.
-    unsafe { c::rc_add_pump_hook(pump) };
+    crate::user32::input::add_pump_hook(pump);
 }

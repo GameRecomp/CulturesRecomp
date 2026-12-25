@@ -574,7 +574,7 @@ fn advance(i: usize) {
             c::rc_plat_present(p.rgb.as_ptr(), p.w as i32, p.h as i32, p.w as i32);
         }
         if let Some((hwnd, message, param)) = notify {
-            c::rc_post_message(hwnd, message, 0, param);
+            crate::user32::input::post(hwnd, message, 0, param);
         }
     }
 }
@@ -678,7 +678,7 @@ fn new_graph(t: &mut Vec<Option<Graph>>, refs: u32) -> Option<usize> {
 unsafe extern "C" fn create(_cpu: *mut Cpu, iid: u32) -> u32 {
     static HOOKED: AtomicBool = AtomicBool::new(false);
     if !HOOKED.swap(true, Relaxed) {
-        c::rc_add_pump_hook(advance_all);
+        crate::user32::input::add_pump_hook(advance_all);
     }
     let mut t = graphs();
     let Some(i) = new_graph(&mut t, 1) else {
@@ -815,7 +815,7 @@ stdcall! {
         let limit = if timeout == u32::MAX { 1 << 40 } else { u64::from(timeout) };
         let until = clock::ticks_ms() + limit;
         while with(this, |g| g.running && !g.done) && clock::ticks_ms() < until {
-            c::rc_pump_events();
+            crate::user32::input::pump_events();
             advance(i);
             clock::sleep_ms(5);
         }

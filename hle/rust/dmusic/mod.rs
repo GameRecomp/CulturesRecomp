@@ -16,7 +16,6 @@ mod riff;
 mod segment;
 
 use crate::api::*;
-use crate::c;
 use crate::kernel32::file;
 use dls::Collection;
 use player::Player;
@@ -687,7 +686,7 @@ unsafe extern "C" fn create_music(_c: *mut Cpu, _iid: u32) -> u32 {
 unsafe extern "C" fn create_performance(_c: *mut Cpu, _iid: u32) -> u32 {
     static HOOKED: AtomicBool = AtomicBool::new(false);
     if !HOOKED.swap(true, Relaxed) {
-        c::rc_add_pump_hook(pump);
+        crate::user32::input::add_pump_hook(pump);
     }
     new_object(Kind::Performance)
 }

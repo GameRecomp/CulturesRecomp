@@ -208,15 +208,3 @@ pub fn register_all() {
         ],
     );
 }
-
-// ---- for the modules still in C (gdi32.h) ----
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_is_palette(h: u32) -> bool {
-    is_palette(h)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_free_palette(h: u32) {
-    free(h);
-}

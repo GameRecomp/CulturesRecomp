@@ -321,7 +321,7 @@ stdcall! {
             return DSERR_NODRIVER;
         }
         if !HOOKED.swap(true, Relaxed) {
-            c::rc_add_pump_hook(feed_all);
+            crate::user32::input::add_pump_hook(feed_all);
         }
         let table = vtable(Kind::Device);
         let mut t = objects();

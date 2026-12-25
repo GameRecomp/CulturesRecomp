@@ -25,13 +25,13 @@ pub struct Font {
 }
 
 #[repr(C)]
-struct Metrics {
-    ascent: i32,
-    descent: i32,
-    height: i32,
-    internal_leading: i32,
-    avg_width: i32,
-    max_width: i32,
+pub struct Metrics {
+    pub ascent: i32,
+    pub descent: i32,
+    pub height: i32,
+    pub internal_leading: i32,
+    pub avg_width: i32,
+    pub max_width: i32,
 }
 
 extern "C" {
@@ -62,7 +62,9 @@ fn get_font(face: &[u8], height: i32, weight: u32, italic: bool) -> *mut Font {
     unsafe { rc_font_get(face.as_ptr(), height, weight as i32, italic) }
 }
 
-fn metrics(f: *mut Font) -> Metrics {
+/// `f` is a font of the platform, or null.
+#[allow(clippy::not_unsafe_ptr_arg_deref)] // only fonts the platform gave
+pub fn metrics(f: *mut Font) -> Metrics {
     let mut m = FALLBACK_METRICS;
     if !f.is_null() {
         // SAFETY: a font of the platform and a structure to fill.
@@ -425,40 +427,5 @@ pub fn register_all() {
             ("EnumFontFamiliesExA", enum_font_families_ex),
             ("RemoveFontResourceA", remove_font_resource),
         ],
-    );
-}
-
-// ---- for the modules still in C (objects.h) ----
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_font_of(d: &Dc) -> *mut Font {
-    font_of(d)
-}
-
-/// # Safety
-/// `text` has `n` bytes.
-#[no_mangle]
-pub unsafe extern "C" fn rc_gdi_text(d: &Dc, x: i32, y: i32, text: *const u8, n: u32) -> i32 {
-    draw(
-        d,
-        x,
-        y,
-        std::slice::from_raw_parts(text, n.min(MAX_TEXT) as usize),
-    )
-}
-
-/// # Safety
-/// `text` has `n` bytes.
-#[no_mangle]
-pub unsafe extern "C" fn rc_gdi_text_size(
-    d: &Dc,
-    text: *const u8,
-    n: u32,
-    w: &mut i32,
-    h: &mut i32,
-) {
-    (*w, *h) = size(
-        d,
-        std::slice::from_raw_parts(text, n.min(MAX_TEXT) as usize),
     );
 }

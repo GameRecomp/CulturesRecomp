@@ -6,15 +6,17 @@
 //! Coordinates: logical (what the program passes), device (after the viewport and window
 //! origins), target (device plus the window's place in the target).
 
-mod draw;
+pub mod draw;
 mod objects;
 mod palette;
 mod region;
-mod text;
+pub mod text;
 pub mod types;
 
+pub use objects::{bitmap_from_dib, solid_brush, stock};
+
 use crate::api::*;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 use types::*;
 
 const DCS: usize = 256;
@@ -26,10 +28,6 @@ const OBJ_HANDLE: u32 = 0x0300_0000;
 // some) stay valid. Guest threads run one at a time.
 static DC_TABLE: [AtomicPtr<Dc>; DCS] = [const { AtomicPtr::new(std::ptr::null_mut()) }; DCS];
 static OBJ_TABLE: [AtomicPtr<Gobj>; OBJS] = [const { AtomicPtr::new(std::ptr::null_mut()) }; OBJS];
-
-/// Set by user32: brings a window DC (`vis_kind != 0`) up to date with the windows.
-#[no_mangle]
-pub static rc_dc_refresh: AtomicUsize = AtomicUsize::new(0);
 
 /// A zeroed entry of a table (both kinds are plain data).
 fn entry<T>(cell: &AtomicPtr<T>) -> *mut T {
@@ -56,10 +54,8 @@ pub fn dc(hdc: u32) -> Option<&'static mut Dc> {
     if d.used == 0 {
         return None;
     }
-    let refresh = rc_dc_refresh.load(Relaxed);
-    if d.vis_kind != 0 && refresh != 0 {
-        // SAFETY: user32 stores a function of this signature.
-        unsafe { std::mem::transmute::<usize, unsafe extern "C" fn(*mut Dc)>(refresh)(d) };
+    if d.vis_kind != 0 {
+        crate::user32::paint::refresh_if_stale(d);
     }
     Some(d)
 }
@@ -209,72 +205,15 @@ mod device {
     }
 }
 
-// ---- for the modules still in C (dc.h, objects.h, gdi32.h) ----
-
-#[no_mangle]
-pub extern "C" fn rc_dc_get(hdc: u32) -> *mut Dc {
-    dc(hdc).map_or(std::ptr::null_mut(), std::ptr::from_mut)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_new() -> u32 {
-    new_dc()
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_free(hdc: u32) {
-    free_dc(hdc);
-}
-
-/// # Safety
-/// `palette` is null or 256 entries.
-#[no_mangle]
-pub unsafe extern "C" fn rc_gdi_surface_dc(
-    pixels: u32,
-    w: u32,
-    h: u32,
-    pitch: u32,
-    bpp: u32,
-    rmask: u32,
-    gmask: u32,
-    bmask: u32,
-    palette: *const u32,
-) -> u32 {
+/// A DC on pixels in guest memory (a DirectDraw surface), with its palette for 8 bits.
+pub fn surface_dc(target: Pixels, palette: Option<&[u32; 256]>) -> u32 {
     let hdc = new_dc();
     if let Some(d) = dc(hdc) {
-        d.target = Pixels {
-            pixels,
-            w,
-            h,
-            pitch,
-            bpp,
-            rmask,
-            gmask,
-            bmask,
-        };
-        if !palette.is_null() {
-            d.palette
-                .copy_from_slice(std::slice::from_raw_parts(palette, 256));
+        d.target = target;
+        if let Some(p) = palette {
+            d.palette = *p;
             d.has_palette = 1;
         }
     }
     hdc
 }
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_release_surface_dc(hdc: u32) {
-    free_dc(hdc);
-}
-
-#[no_mangle]
-pub extern "C" fn rc_gobj_new(kind: i32) -> u32 {
-    new_object(kind)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_gobj_get(h: u32, kind: i32) -> *mut Gobj {
-    gobj(h, kind).map_or(std::ptr::null_mut(), std::ptr::from_mut)
-}
-
-/// Unused outside; `AtomicUsize` has the layout of the function pointer C stores.
-const _: () = assert!(size_of::<AtomicUsize>() == size_of::<unsafe extern "C" fn(*mut Dc)>());

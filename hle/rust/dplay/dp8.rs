@@ -14,7 +14,6 @@
 
 use super::net::{self, Event, Net, Player, Session, APPDATA};
 use crate::api::*;
-use crate::c;
 use rc_runtime::imports;
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -1520,5 +1519,5 @@ pub fn register_all() {
     register_class(c"{286F484D-375E-4458-A272-B138E2F80A6A}", create_peer);
     register_class(c"{934A9523-A3CA-4BC5-ADA0-D6D95D979421}", create_address);
     // SAFETY: a hook with the signature asked for.
-    unsafe { c::rc_add_pump_hook(pump) };
+    crate::user32::input::add_pump_hook(pump);
 }

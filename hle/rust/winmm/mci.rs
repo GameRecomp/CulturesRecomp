@@ -280,7 +280,7 @@ impl Cd {
                     static HOOKED: AtomicBool = AtomicBool::new(false);
                     if !HOOKED.swap(true, Relaxed) {
                         // SAFETY: a hook with the signature asked for.
-                        unsafe { c::rc_add_pump_hook(poll) };
+                        crate::user32::input::add_pump_hook(poll);
                     }
                 }
                 self.open = true;
@@ -372,7 +372,7 @@ unsafe extern "C" fn poll(_cpu: *mut Cpu) {
         std::mem::take(&mut cd.notify_hwnd)
     };
     if hwnd != 0 {
-        c::rc_post_message(hwnd, MM_MCINOTIFY, MCI_NOTIFY_SUCCESSFUL, DEVICE_ID);
+        crate::user32::input::post(hwnd, MM_MCINOTIFY, MCI_NOTIFY_SUCCESSFUL, DEVICE_ID);
     }
 }
 

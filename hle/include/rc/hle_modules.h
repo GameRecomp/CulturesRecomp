@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* The reimplemented DLLs. A game project registers the ones it needs
- * before its executable is loaded (rc_config.setup). */
+/* The reimplemented DLLs (hle/rust). Registered before the executable is loaded (rc_config.setup). */
 #ifndef RC_HLE_MODULES_H
 #define RC_HLE_MODULES_H
 
@@ -11,41 +10,8 @@
 extern "C" {
 #endif
 
-void rc_hle_kernel32(void);
-void rc_hle_user32(void);
-void rc_hle_gdi32(void);
-void rc_hle_ddraw(void);
-void rc_hle_mss32(void);
-void rc_hle_winmm(void);
-void rc_hle_advapi32(void);
-void rc_hle_dinput(void);
-void rc_hle_dmusic(void);
-void rc_hle_dsound(void);
-void rc_hle_shell32(void);
-void rc_hle_wsock(void);
-void rc_hle_dshow(void);
-void rc_hle_dplay(void);
-
-/* Everything above. */
+/* Make every DLL's functions available. */
 void rc_hle_all(void);
-
-/* Work for a game project's patches that needs the guest CPU and must
- * happen regularly: `fn` runs whenever the program looks for messages. */
-struct rc_cpu;
-void rc_add_pump_hook(void (*fn)(struct rc_cpu *c));
-
-/* A filter for the host's input before the program gets it (one): true
- * when it takes the event, to hold it back or act on it itself. An event
- * held back is given to the program later with rc_input_deliver. */
-struct rc_event;
-void rc_set_input_filter(bool (*fn)(const struct rc_event *e));
-void rc_input_deliver(const struct rc_event *e);
-/* A game project's patch may move where the pointer is for the program
- * (`fn` changes the point, in the program's coordinates), for example to
- * where something it draws elsewhere stands in the program's own. */
-void rc_set_pointer_map(void (*fn)(int *x, int *y));
-/* What the last pointer event came from (rc_event_source). */
-int rc_input_source(void);
 
 /* DirectDraw's display mode (0 x 0 before one is set). */
 void rc_ddraw_mode(uint32_t *w, uint32_t *h);

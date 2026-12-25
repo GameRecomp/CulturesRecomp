@@ -13,6 +13,26 @@ use rc_runtime::{imports, process};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, MutexGuard};
 
+/// State that only guest threads touch. They run one at a time (cooperative scheduling), so a
+/// reference stays good until the next call of guest code; fetch it again after one.
+pub struct Global<T>(std::cell::UnsafeCell<T>);
+
+// SAFETY: see above.
+unsafe impl<T> Sync for Global<T> {}
+
+impl<T> Global<T> {
+    pub const fn new(v: T) -> Self {
+        Global(std::cell::UnsafeCell::new(v))
+    }
+
+    #[allow(clippy::mut_from_ref)]
+    pub fn get(&self) -> &mut T {
+        // SAFETY: one guest thread at a time, and callers keep the reference only between calls
+        // of guest code.
+        unsafe { &mut *self.0.get() }
+    }
+}
+
 /// Argument `i` of the current call.
 pub fn arg(c: &Cpu, i: usize) -> u32 {
     ld32(c.r[ESP].wrapping_add(4 + 4 * i as u32))
@@ -27,9 +47,9 @@ pub fn ret(c: &mut Cpu, v: u32, nargs: usize) {
 /// Define `stdcall` functions: the parameters after the CPU are the guest's arguments, the
 /// body's value is the result. `return` leaves the body, the call is still popped.
 macro_rules! stdcall {
-    ($($(#[$meta:meta])* fn $name:ident($c:ident $(, $a:ident)*) $body:block)*) => {$(
+    ($($(#[$meta:meta])* $vis:vis fn $name:ident($c:ident $(, $a:ident)*) $body:block)*) => {$(
         $(#[$meta])*
-        unsafe extern "C" fn $name(cpu: *mut $crate::api::Cpu) {
+        $vis unsafe extern "C" fn $name(cpu: *mut $crate::api::Cpu) {
             let cpu = &mut *cpu;
             #[allow(unused_mut, unused_variables, unused_assignments)]
             let mut next = 0;

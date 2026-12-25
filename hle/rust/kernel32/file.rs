@@ -84,7 +84,7 @@ fn absolute(input: &[u8]) -> Vec<u8> {
 
 /// The path below the guest installation directory, `/`-separated; `None` if the guest path
 /// lies elsewhere.
-pub fn guest_rel(input: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn guest_rel(input: &[u8]) -> Option<Vec<u8>> {
     let abs = absolute(input);
     let parts = split(&abs);
     let root = split(guest_dir()?);
@@ -106,7 +106,7 @@ pub fn user_path(rel: &[u8], create: bool) -> Option<PathBuf> {
 }
 
 /// Where an existing file is (the user directory first), whether it is a directory, its size.
-pub fn find_existing(rel: &[u8]) -> Option<(PathBuf, bool, u64)> {
+pub(crate) fn find_existing(rel: &[u8]) -> Option<(PathBuf, bool, u64)> {
     [user_dir(), game_dir()].into_iter().find_map(|d| {
         let p = resolve(d, rel, false)?;
         let (is_dir, size) = hostfs::stat(&p)?;

@@ -1,15 +1,4 @@
 # SPDX-License-Identifier: MIT
-add_library(rc_hle STATIC
-    modules.c
-    user32/user32.c
-    user32/window.c
-    user32/input.c
-    user32/uidraw.c
-    user32/menu.c
-    user32/controls.c
-    user32/dialog.c
-    comctl32/comctl32.c
-    comdlg32/comdlg32.c
-)
-target_include_directories(rc_hle PUBLIC include PRIVATE .)
-target_link_libraries(rc_hle PUBLIC rc_runtime rc_platform)
+# The HLE layer is Rust (rust/), built with the runtime (runtime/CMakeLists.txt); here its C headers.
+add_library(rc_hle INTERFACE)
+target_include_directories(rc_hle INTERFACE include)

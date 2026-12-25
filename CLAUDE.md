@@ -37,8 +37,8 @@ SDL_VIDEO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT=script.txt RC_SCREENSHOT=300:a.
 
 Facts that matter (details in `docs/RESEARCH.md`, "Code discovery", "Lifting", "Start-up"):
 
-- `runtime/`, `hle/`, `platform/`, the lifter, emitter and difftest are shared with TropicoRecomp: keep changes
-  general, so they can go back; Cultures-only behaviour goes into new modules or the manifest.
+- The runtime and HLE layer are Rust (docs/RUST-PORT.md); keep Cultures-only behaviour in its own modules or
+  the manifest.
 - No executable has relocations (image base `0x400000`); lifted DLLs are rebased to the manifest `base` by the
   recompiler and by the loader (C1 `DPlayDLL.dll` → `0x11000000`).
 - Imports bind to the lifted DLLs' exports or to reserved addresses that `rc_dispatch` sends to HLE functions; an
@@ -63,10 +63,10 @@ recomp/crates/rc-emit-native, rc-emit-wasm  IR → Cranelift native code / WebAs
 recomp/crates/rc-convert   the pipeline from bytes (manifests built in), templates, packages, APK signing
 recomp/crates/rc-web       rc-convert for the browser (wasm-bindgen)
 recomp/crates/rc-cli       `recomp`: identify, info, list, extract, discover, codediff, lift (+ ignored tests on orig/)
-runtime/                   TropicoRecomp's runtime: memory/vm/heap, CPU, x87, dispatch (+ one table per lifted binary),
-                           imports, process (loader + DLL relocation), threads, clock, host files; rc_shell = game.c
-hle/                       TropicoRecomp's kernel32/user32/gdi32/ddraw/mss32/winmm + advapi32, dinput, dsound, dmusic, dplay,
-                           shell32, comctl32, comdlg32, winmm/mci.c; user32 also runs a desktop for the editors; frames.c = scripted input and screenshots
+runtime/                   the runtime in Rust (crate rc-runtime, ported from TropicoRecomp's C): memory/vm/heap, CPU, x87, dispatch (+ one table per lifted binary),
+                           imports, process (loader + DLL relocation), threads, clock, host files; rc_shell = game.c (C)
+hle/                       the Win32 DLLs in Rust (crate rc-hle, hle/rust): kernel32, user32 (also a desktop for the
+                           editors), gdi32, ddraw, sound, DirectPlay, ...; frames.rs = scripted input and screenshots
 platform/                  SDL3 (+ttf, mixer) and null backends
 games/<id>/                game.toml + CMakeLists.txt (rc_add_game → cultures-<id>)
 cmake/                     lift.cmake, game_main.c.in

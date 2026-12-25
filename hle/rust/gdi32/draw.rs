@@ -118,7 +118,7 @@ fn row(t: &Pixels, y: i32) -> u32 {
 }
 
 /// The pixel at target coordinates.
-fn read(t: &Pixels, x: i32, y: i32) -> u32 {
+pub fn read(t: &Pixels, x: i32, y: i32) -> u32 {
     if !inside(t, x, y) {
         return 0;
     }
@@ -133,7 +133,7 @@ fn read(t: &Pixels, x: i32, y: i32) -> u32 {
     }
 }
 
-fn write(t: &Pixels, x: i32, y: i32, v: u32) {
+pub fn write(t: &Pixels, x: i32, y: i32, v: u32) {
     if !inside(t, x, y) {
         return;
     }
@@ -167,11 +167,23 @@ fn write(t: &Pixels, x: i32, y: i32, v: u32) {
 }
 
 impl Surface {
+    /// A bitmap, with its color table.
+    pub fn of_bitmap(b: &Gobj) -> Surface {
+        Surface {
+            target: b.pixel_view(),
+            palette: b.colors,
+            has_palette: b.ncolors != 0,
+            org_x: 0,
+            org_y: 0,
+            bk_color: 0,
+        }
+    }
+
     fn colors(&self) -> Option<&[u32; 256]> {
         self.has_palette.then_some(&self.palette)
     }
 
-    fn color(&self, x: i32, y: i32) -> u32 {
+    pub fn color(&self, x: i32, y: i32) -> u32 {
         color_of(&self.target, self.colors(), read(&self.target, x, y))
     }
 }
@@ -347,14 +359,7 @@ impl Brush {
             return Brush::Solid(o.color);
         };
         Brush::Pattern {
-            source: Box::new(Surface {
-                target: b.pixel_view(),
-                palette: b.colors,
-                has_palette: b.ncolors != 0,
-                org_x: 0,
-                org_y: 0,
-                bk_color: 0,
-            }),
+            source: Box::new(Surface::of_bitmap(b)),
             text: d.text_color,
             bk: d.bk_color,
         }
@@ -1105,58 +1110,4 @@ pub fn register_all() {
             ("Escape", escape),
         ],
     );
-}
-
-// ---- for the modules still in C (dc.h, gdi32.h) ----
-
-#[no_mangle]
-pub extern "C" fn rc_dc_region(d: &Dc, out: &mut Rgn) {
-    *out = d.region();
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_pixel(d: &Dc, color: u32) -> u32 {
-    d.pixel(color)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_colorref(d: &Dc, p: u32) -> u32 {
-    d.colorref(p)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_read(d: &Dc, x: i32, y: i32) -> u32 {
-    read(&d.target, x, y)
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_write(d: &Dc, x: i32, y: i32, v: u32) {
-    write(&d.target, x, y, v);
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_fill(d: &Dc, r: Rect, color: u32) {
-    d.fill(r, color);
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_pat(d: &Dc, r: Rect, brush: u32, rop: u32) {
-    d.pattern_fill(r, brush, rop);
-}
-
-#[no_mangle]
-pub extern "C" fn rc_dc_plot(d: &Dc, x: i32, y: i32, pixel: u32) {
-    d.plot(x, y, pixel);
-}
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_fill(hdc: u32, l: i32, t: i32, r: i32, b: i32, color: u32) {
-    if let Some(d) = dc(hdc) {
-        d.fill(d.logical(l, t, r, b), color);
-    }
-}
-
-#[no_mangle]
-pub extern "C" fn rc_gdi_draw_dib_into(bitmap: u32, bits: u32, bmi: u32, usage: u32) {
-    draw_dib_into(bitmap, bits, bmi, usage);
 }

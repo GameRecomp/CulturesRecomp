@@ -1031,8 +1031,6 @@ pub extern "C" fn rc_hle_mss32() {
         ],
     );
     // SAFETY: hooks with the signature asked for.
-    unsafe {
-        c::rc_add_pump_hook(stream_pump);
-        c::rc_add_pump_hook(sample_pump);
-    }
+    crate::user32::input::add_pump_hook(stream_pump);
+    crate::user32::input::add_pump_hook(sample_pump);
 }

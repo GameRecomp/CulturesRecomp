@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The platform (C, `platform/include/rc/`) and the parts of the HLE layer still in C.
+//! The platform (C, `platform/include/rc/`).
 
 use rc_runtime::cpu::Cpu;
 use std::ffi::{c_char, c_void};
@@ -21,6 +21,7 @@ pub struct Event {
     pub source: i32,
 }
 
+pub const EV_QUIT: i32 = 0;
 pub const EV_MOUSE_MOVE: i32 = 1;
 pub const EV_MOUSE_BUTTON: i32 = 2;
 pub const EV_WHEEL: i32 = 3;
@@ -66,16 +67,15 @@ extern "C" {
     pub fn rc_plat_game_size(width: *mut i32, height: *mut i32) -> bool;
     pub fn rc_plat_area_set(width: i32, height: i32);
     pub fn rc_plat_screenshot(path: *const c_char) -> bool;
+    pub fn rc_plat_poll(e: *mut Event) -> bool;
+    pub fn rc_plat_window(width: i32, height: i32) -> bool;
+    pub fn rc_plat_show(show: bool);
+    pub fn rc_plat_title(title: *const c_char);
+    pub fn rc_plat_area(width: *mut i32, height: *mut i32);
+    pub fn rc_plat_cursor_image(argb: *const u32, width: i32, height: i32, hot_x: i32, hot_y: i32);
+    pub fn rc_plat_cursor_system(which: i32);
+    pub fn rc_plat_cursor_visible(visible: bool);
 
-    // user32
-    pub fn rc_window_resize(hwnd: u32, width: i32, height: i32);
-    pub fn rc_main_window() -> u32;
-    pub fn rc_inject_event(e: *const Event);
-    pub fn rc_input_mouse(x: *mut i32, y: *mut i32);
-    pub fn rc_post_message(hwnd: u32, message: u32, wparam: u32, lparam: u32);
-    pub fn rc_add_input_observer(f: unsafe extern "C" fn(*const Event));
-    pub fn rc_pump_events();
-    pub fn rc_add_pump_hook(f: unsafe extern "C" fn(*mut Cpu));
 }
 
 /// A COM class `CoCreateInstance` can make: the guest interface pointer for `iid`, or 0.

@@ -261,7 +261,7 @@ stdcall! {
     fn create(c, _instance, _version, result, _outer) {
         static OBSERVING: AtomicBool = AtomicBool::new(false);
         if !OBSERVING.swap(true, Relaxed) {
-            c::rc_add_input_observer(observe);
+            crate::user32::input::add_observer(observe);
         }
         st32(result, new_object(Kind::DirectInput));
         DI_OK
