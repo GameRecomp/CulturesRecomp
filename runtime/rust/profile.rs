@@ -16,16 +16,22 @@ mod host {
 
     static FILE: OnceLock<PathBuf> = OnceLock::new();
     static BUFFER: OnceLock<Box<[AtomicU64]>> = OnceLock::new();
+    /// The word on top of each sample's stack: in a leaf function, who called it.
+    static CALLERS: OnceLock<Box<[AtomicU64]>> = OnceLock::new();
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
 
     extern "C" fn sample(_: i32, _: *mut libc::siginfo_t, context: *mut libc::c_void) {
         // SAFETY: the kernel's context of the interrupted thread.
-        let ip = unsafe {
-            (*context.cast::<libc::ucontext_t>()).uc_mcontext.gregs[libc::REG_RIP as usize]
+        let (ip, top) = unsafe {
+            let registers = &(*context.cast::<libc::ucontext_t>()).uc_mcontext.gregs;
+            let stack = registers[libc::REG_RSP as usize] as *const u64;
+            (registers[libc::REG_RIP as usize], stack.read_volatile())
         };
-        if let Some(b) = BUFFER.get() {
-            if let Some(slot) = b.get(TAKEN.fetch_add(1, Relaxed)) {
+        if let (Some(b), Some(callers)) = (BUFFER.get(), CALLERS.get()) {
+            let at = TAKEN.fetch_add(1, Relaxed);
+            if let (Some(slot), Some(caller)) = (b.get(at), callers.get(at)) {
                 slot.store(ip as u64, Relaxed);
+                caller.store(top, Relaxed);
             }
         }
     }
@@ -36,6 +42,7 @@ mod host {
         };
         let _ = FILE.set(file.into());
         let _ = BUFFER.set((0..SAMPLES).map(|_| AtomicU64::new(0)).collect());
+        let _ = CALLERS.set((0..SAMPLES).map(|_| AtomicU64::new(0)).collect());
         // SAFETY: a handler that only stores into the buffer, and the process's profile timer.
         unsafe {
             let mut action: libc::sigaction = std::mem::zeroed();
@@ -55,7 +62,8 @@ mod host {
     }
 
     pub fn finish() {
-        let (Some(file), Some(buffer)) = (FILE.get(), BUFFER.get()) else {
+        let (Some(file), Some(buffer), Some(callers)) = (FILE.get(), BUFFER.get(), CALLERS.get())
+        else {
             return;
         };
         // No samples of the writing.
@@ -66,8 +74,8 @@ mod host {
         }
         let write = || -> std::io::Result<()> {
             let mut out = std::io::BufWriter::new(std::fs::File::create(file)?);
-            for s in buffer.iter().take(TAKEN.load(Relaxed)) {
-                writeln!(out, "S {:x}", s.load(Relaxed))?;
+            for (s, caller) in buffer.iter().zip(callers).take(TAKEN.load(Relaxed)) {
+                writeln!(out, "S {:x} {:x}", s.load(Relaxed), caller.load(Relaxed))?;
             }
             for (addr, f) in crate::dispatch::lifted_functions() {
                 writeln!(out, "F {:x} {addr:08x}", f as usize)?;

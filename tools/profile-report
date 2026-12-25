@@ -6,11 +6,12 @@
 """
 import bisect, collections, subprocess, sys
 
-samples, functions, maps, bases = [], [], [], {}
+samples, callers, functions, maps, bases = [], [], [], [], {}
 for line in open(sys.argv[1]):
     kind, rest = line[0], line[2:].split()
     if kind == "S":
         samples.append(int(rest[0], 16))
+        callers.append(int(rest[1], 16))
     elif kind == "F":
         functions.append((int(rest[0], 16), rest[1]))
     elif kind == "M":
@@ -68,3 +69,10 @@ for module, n in by_module.most_common(8):
 print()
 for (module, symbol), n in by_name.most_common(int(sys.argv[2]) if len(sys.argv) > 2 else 30):
     print(f"{100 * n / total:5.1f}%  {module:20.20} {symbol[:120]}")
+
+# Who called into the C library (the word on top of the stack: right for leaf functions).
+from_library = collections.Counter(name(c) for ip, c in zip(samples, callers) if name(ip)[0].startswith("libc"))
+if from_library:
+    print("\ncalled into libc from:")
+    for (module, symbol), n in from_library.most_common(6):
+        print(f"{100 * n / total:5.1f}%  {module:20.20} {symbol[:120]}")
