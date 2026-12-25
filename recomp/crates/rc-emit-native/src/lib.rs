@@ -715,7 +715,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
         };
         let x = self.cast(a, lanes);
         let y = self.cast(b, lanes);
-        let r = match op {
+        match op {
             M::Paddb | M::Paddw | M::Paddd => self.b.ins().iadd(x, y),
             M::Paddsb | M::Paddsw => self.b.ins().sadd_sat(x, y),
             M::Paddusb | M::Paddusw => self.b.ins().uadd_sat(x, y),
@@ -736,8 +736,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             }
             M::Pcmpeqb | M::Pcmpeqw | M::Pcmpeqd => self.b.ins().icmp(IntCC::Equal, x, y),
             _ => self.b.ins().icmp(IntCC::SignedGreaterThan, x, y),
-        };
-        r
+        }
     }
 
     fn c32(&mut self, v: u32) -> Value {
