@@ -3,7 +3,11 @@
 # Build the web site: the page and worker (rc-web, through wasm-bindgen) and the player
 # (`cultures` built with Emscripten), with the fonts it draws the games' text with.
 #
-#   tools/build-web SITE_DIR
+#   tools/build-web SITE_DIR [PROGRAMS_DIR]
+#
+# With PROGRAMS_DIR the page offers downloads of the program for the systems of platforms.json:
+# cultures-<system>.zip, .tar.gz or .apk from that folder. A system without its file, or false in
+# platforms.json, is shown as not available.
 #
 # Needs emsdk's environment (emcc), the Rust targets wasm32-unknown-unknown and
 # wasm32-unknown-emscripten, wasm-bindgen 0.2.130 and the Liberation fonts (FONT_DIR, or the
@@ -11,6 +15,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 site=${1:?site directory}
+programs=${2:-}
 command -v emcc >/dev/null || { echo "build-web: no emcc (source emsdk_env.sh)" >&2; exit 1; }
 
 fonts=
@@ -37,4 +42,22 @@ for f in Sans Serif Mono; do
         cp "$fonts/Liberation$f-$s.ttf" "$site/player/fonts/"
     done
 done
+if [ -n "$programs" ]; then
+    mkdir -p "$site/downloads"
+    python3 - "$site" "$programs" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+site, programs = Path(sys.argv[1]), Path(sys.argv[2])
+offered = {}
+for system, on in json.loads(Path('platforms.json').read_text()).items():
+    files = [programs / f'cultures-{system}{end}' for end in ('.zip', '.tar.gz', '.apk')]
+    found = next((f for f in files if f.is_file()), None) if on else None
+    if found:
+        shutil.copy(found, site / 'downloads')
+    elif on:
+        print(f'build-web: no program for {system}: off on this site', file=sys.stderr)
+    offered[system] = found.name if found else None
+(site / 'platforms.json').write_text(json.dumps(offered, indent=2) + '\n')
+PY
+fi
 echo "build-web: $site ($(du -sh "$site" | cut -f1))"

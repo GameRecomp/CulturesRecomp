@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# The program for each system, one artifact each (cultures-<system>), for the release and the web
+# page. A system that fails does not stop the others: "Re-run failed jobs" builds what is missing
+# and runs what comes after again.
+name: programs
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: ubuntu-22.04-arm, name: linux-arm64 }
+          - { os: windows-2022, name: windows-x86_64 }
+          - { os: windows-11-arm, name: windows-arm64 }
+          - { os: macos-14, name: macos-arm64 }
+          - { os: macos-15-intel, name: macos-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: what SDL3 needs to be built
+        if: runner.os == 'Linux'
+        run: tools/ci-linux-deps
+      - shell: bash
+        run: tools/ci-run cargo build --profile dist -p cultures --features vendored
+      - name: package
+        shell: bash
+        run: |
+          dir=cultures-${{ matrix.name }}
+          mkdir "$dir"
+          cp README.md LICENSE CHANGELOG.md "$dir/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/dist/cultures.exe "$dir/"
+            7z a "$dir.zip" "$dir"
+          else
+            cp target/dist/cultures "$dir/"
+            tar czf "$dir.tar.gz" "$dir"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cultures-${{ matrix.name }}
+          path: |
+            cultures-*.zip
+            cultures-*.tar.gz
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build librsvg2-bin
+      - run: cargo install cargo-ndk
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" tools/ci-run tools/build-android cultures-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cultures-android
+          path: cultures-android.apk
+          if-no-files-found: error

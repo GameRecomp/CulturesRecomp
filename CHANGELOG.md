@@ -11,6 +11,7 @@ your own copy. Nothing of the games is included or downloaded.
   or an installed folder; its code is translated on the first start.
 - A game can be added in several languages; the system's is preselected, else English. Files two installs share
   are stored once.
+- The web page also offers the program for each system to download.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,

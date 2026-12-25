@@ -25,3 +25,8 @@ progress { width: min(100%, 30rem); accent-color: #e8a858; }
 footer { margin-top: 3rem; }
 #player { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
 #canvas { outline: none; touch-action: none; image-rendering: pixelated; }
+#downloads { margin-top: 2.5rem; }
+#downloads h2 { font-size: 1.2rem; color: #e8a858; }
+#systems { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+#systems a { display: inline-block; text-decoration: none; }
+#systems a:not([href]) { color: #5c6a7e; background: transparent; border-style: dashed; cursor: default; }

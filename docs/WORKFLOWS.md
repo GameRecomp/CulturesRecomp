@@ -119,7 +119,7 @@ overrides it for one run: `RC_RESOLUTION` (`window x1.5`, `screen`, `1920x1080`,
 
 | System | Build |
 |--------|-------|
-| Linux, Windows, macOS | `cargo build --profile dist -p cultures --features vendored` on that system (`release.yml`) |
+| Linux, Windows, macOS | `cargo build --profile dist -p cultures --features vendored` on that system (`programs.yml`) |
 | Android | `tools/build-android out.apk` (SDK, NDK, JDK, cargo-ndk) |
 | Browser | `tools/build-web SITE` (emsdk, wasm-bindgen 0.2.130); serve SITE with any static server |
 
@@ -129,8 +129,14 @@ libraries.
 ## Releases
 
 1. Set the version in `Cargo.toml` (`workspace.package.version`) and update `CHANGELOG.md`.
-2. Push a tag `vX.Y.Z`: `release.yml` builds every system and makes the GitHub release, `pages.yml` publishes the
-   web version.
+2. Push a tag `vX.Y.Z`: `release.yml` builds every system (`programs.yml`) and makes the GitHub release.
+
+## Web page
+
+A push to `main` runs `pages.yml`: the program for every system, then the page with the browser version and those
+downloads. A system that failed, or is `false` in `platforms.json`, is greyed out there; the page is published all
+the same. "Re-run failed jobs" on the run builds what is missing and publishes the page (for a tag also the release)
+again. Try the downloads locally with `tools/build-web SITE FOLDER_WITH_cultures-<system>_FILES`.
 
 ## Rust toolchain
 

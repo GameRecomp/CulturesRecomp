@@ -245,6 +245,47 @@ async fn games() -> Result<()> {
     Ok(())
 }
 
+/// The systems the program is built for (platforms.json's keys) and their names.
+const SYSTEMS: [(&str, &str); 7] = [
+    ("windows-x86_64", "Windows"),
+    ("windows-arm64", "Windows (ARM64)"),
+    ("linux-x86_64", "Linux"),
+    ("linux-arm64", "Linux (ARM64)"),
+    ("macos-arm64", "macOS (Apple)"),
+    ("macos-x86_64", "macOS (Intel)"),
+    ("android", "Android"),
+];
+
+/// The program to download, as far as this site has it (tools/build-web): a system whose build
+/// failed is shown, but off.
+async fn downloads() -> Result<()> {
+    // A site built without the programs has no list.
+    let Ok(listed) = fetch("platforms.json").await else {
+        return Ok(());
+    };
+    let listed = String::from_utf8_lossy(&listed);
+    let listed = js_sys::JSON::parse(&listed)?;
+    let list = element("systems");
+    for (system, name) in SYSTEMS {
+        let item = append(&list, "li", "")?;
+        let link = append(&item, "a", name)?;
+        class(&link, "button");
+        match js::get(&listed, system).as_string() {
+            Some(file) => {
+                js::set(&link, "href", format!("downloads/{file}"));
+                js::set(&link, "download", file);
+            }
+            None => js::set(
+                &link,
+                "title",
+                tr("Not available at the moment", "Zurzeit nicht verfügbar"),
+            ),
+        }
+    }
+    show("downloads", true);
+    Ok(())
+}
+
 async fn fetch(url: &str) -> Result<Vec<u8>> {
     let response = js::ask(&js_sys::global(), "fetch", &[url.into()]).await?;
     if !js::get(&response, "ok").is_truthy() {
@@ -435,13 +476,13 @@ fn setup() -> Result<()> {
         ),
         (
             "add-hint",
-            "The GOG installer of a game you own, or the zip of an installed Saga. Or drop it here.",
-            "Der GOG-Installer eines eigenen Spiels oder das Zip einer installierten Saga. Oder einfach hierher ziehen.",
+            "The GOG installer of a game you own, the Cultures Gold CD image, or the zip of an installed Saga. Or drop it here.",
+            "Der GOG-Installer eines eigenen Spiels, das CD-Abbild von Cultures Gold oder das Zip einer installierten Saga. Oder einfach hierher ziehen.",
         ),
         (
             "add-label",
-            "Add installer or zip …",
-            "Installer oder Zip hinzufügen …",
+            "Add installer, CD image or zip …",
+            "Installer, CD-Abbild oder Zip hinzufügen …",
         ),
         (
             "ended-text",
@@ -449,6 +490,12 @@ fn setup() -> Result<()> {
             "Das Spiel wurde beendet.",
         ),
         ("again", "Back to the games", "Zurück zu den Spielen"),
+        ("downloads-title", "Or as a program", "Oder als Programm"),
+        (
+            "downloads-hint",
+            "Nothing of the games is in it: add your own copy in the program.",
+            "Es enthält nichts von den Spielen: Füge deine eigene Kopie im Programm hinzu.",
+        ),
         (
             "footer",
             "An unofficial fan project, not affiliated with or endorsed by the rights holders.",
@@ -490,6 +537,10 @@ pub async fn run() {
     if let Err(e) = setup() {
         failed(&js::message(&e));
         return;
+    }
+    // Also for a browser that cannot run the games.
+    if let Err(e) = downloads().await {
+        failed(&js::message(&e));
     }
     let wasm = js::global("WebAssembly");
     if js::get(&wasm, "Suspending").is_undefined() {

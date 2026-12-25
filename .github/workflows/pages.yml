@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
-# The web version on GitHub Pages (tools/build-web).
+# The web page on GitHub Pages (tools/build-web): the browser version, and the program for each
+# system of platforms.json to download. It is published also when a system failed, which is then
+# off on the page; "Re-run failed jobs" builds it and publishes the page again.
+# The repository's settings need Pages with "GitHub Actions" as the source.
 name: pages
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +24,12 @@ env:
   WASM_BINDGEN_VERSION: 0.2.130
 
 jobs:
-  build:
+  programs:
+    uses: ./.github/workflows/programs.yml
+
+  site:
+    needs: programs
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -38,15 +46,21 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
           "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
       - run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cultures-*
+          path: programs
+          merge-multiple: true
       - run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          tools/build-web site
+          tools/build-web site programs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
-    needs: build
+    needs: site
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
