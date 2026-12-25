@@ -93,10 +93,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rc-hostfs-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("Data")).unwrap();
         let root = dir.to_str().unwrap();
-        assert_eq!(
-            super::resolve(root.as_bytes(), b"data\\New.txt", false),
-            Some(format!("{root}/Data/New.txt").into_bytes())
-        );
+        // A file system that ignores case itself (Windows, macOS) finds the name as asked.
+        let found = super::resolve(root.as_bytes(), b"data\\New.txt", false);
+        let found = found.map(|p| String::from_utf8_lossy(&p).into_owned());
+        let expected = format!("{root}/Data/New.txt");
+        if dir.join("DATA").is_dir() {
+            assert!(found.is_some_and(|p| p.eq_ignore_ascii_case(&expected)));
+        } else {
+            assert_eq!(found, Some(expected));
+        }
         assert_eq!(super::resolve(root.as_bytes(), b"no/such", false), None);
         std::fs::remove_dir_all(dir).unwrap();
     }

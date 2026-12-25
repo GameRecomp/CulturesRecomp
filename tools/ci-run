@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Run a CI step; if it fails, repeat the end of its output as an error annotation, which can be
+# read without signing in (the logs cannot).
+#
+#   tools/ci-run COMMAND...
+set -uo pipefail
+log=$(mktemp)
+"$@" 2>&1 | tee "$log"
+status=${PIPESTATUS[0]}
+if [ "$status" -ne 0 ]; then
+    # The first errors, and how it ended. An annotation's line breaks are written %0A.
+    {
+        grep -m 12 -A3 -E '^(error|FAILED)|panicked at|: error:|CMake Error|build-android:' "$log"
+        echo ...
+        tail -n 15 "$log"
+    } | tail -c 3500 | sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error::/'
+    echo
+fi
+exit "$status"

@@ -13,7 +13,7 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: tools/audit.sh
 
   rust:
@@ -23,7 +23,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -32,8 +32,10 @@ jobs:
         if: runner.os == 'Linux'
         run: tools/ci-linux-deps
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets --features cultures/vendored -- -D warnings
-      - run: cargo test --features cultures/vendored
+      - shell: bash
+        run: tools/ci-run cargo clippy --all-targets --features cultures/vendored -- -D warnings
+      - shell: bash
+        run: tools/ci-run cargo test --features cultures/vendored
       - name: the program starts
         run: cargo run --release -p cultures --features vendored -- --help
       # Lifted code against the real CPU in 32-bit mode (clang -m32, no 32-bit libc needed).
@@ -45,7 +47,7 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
@@ -54,7 +56,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build librsvg2-bin
       - run: cargo install cargo-ndk
-      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" tools/build-android cultures-android.apk
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" tools/ci-run tools/build-android cultures-android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: cultures-android
