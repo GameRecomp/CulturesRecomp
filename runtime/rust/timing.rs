@@ -23,10 +23,51 @@ pub enum Part {
 
 pub const PARTS: usize = 5;
 
-static ON: AtomicBool = AtomicBool::new(false);
-static NOW: AtomicUsize = AtomicUsize::new(0);
-static SINCE: AtomicU64 = AtomicU64::new(0);
-static TOTAL: [AtomicU64; PARTS] = [const { AtomicU64::new(0) }; PARTS];
+/// The books: the part in progress, since when, and each part's sum.
+struct Books {
+    on: AtomicBool,
+    now: AtomicUsize,
+    since: AtomicU64,
+    total: [AtomicU64; PARTS],
+}
+
+impl Books {
+    const fn new() -> Books {
+        Books {
+            on: AtomicBool::new(false),
+            now: AtomicUsize::new(0),
+            since: AtomicU64::new(0),
+            total: [const { AtomicU64::new(0) }; PARTS],
+        }
+    }
+
+    fn set_on(&self, on: bool, clock: impl FnOnce() -> u64) {
+        if self.on.load(Relaxed) != on {
+            self.since.store(clock(), Relaxed);
+            self.total.iter().for_each(|t| t.store(0, Relaxed));
+            self.on.store(on, Relaxed);
+        }
+    }
+
+    /// The part is followed while off too: counting may start in the middle of a call.
+    #[inline]
+    fn enter(&self, part: usize, clock: impl FnOnce() -> u64) -> usize {
+        let before = self.now.load(Relaxed);
+        self.now.store(part, Relaxed);
+        if self.on.load(Relaxed) {
+            let now = clock();
+            let passed = now.saturating_sub(self.since.swap(now, Relaxed));
+            self.total[before].fetch_add(passed, Relaxed);
+        }
+        before
+    }
+
+    fn take(&self) -> [u64; PARTS] {
+        std::array::from_fn(|i| self.total[i].swap(0, Relaxed))
+    }
+}
+
+static BOOKS: Books = Books::new();
 
 fn nanos() -> u64 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -35,23 +76,13 @@ fn nanos() -> u64 {
 
 /// Count from now on, or stop.
 pub fn set_on(on: bool) {
-    if ON.swap(on, Relaxed) != on {
-        SINCE.store(nanos(), Relaxed);
-        TOTAL.iter().for_each(|t| t.store(0, Relaxed));
-    }
+    BOOKS.set_on(on, nanos);
 }
 
-/// Go on in `part`; what was before, to hand back to the next call. The part is followed while
-/// off too: counting may start in the middle of a call.
+/// Go on in `part`; what was before, to hand back to the next call.
 #[inline]
 pub fn enter(part: usize) -> usize {
-    let before = NOW.load(Relaxed);
-    NOW.store(part, Relaxed);
-    if ON.load(Relaxed) {
-        let now = nanos();
-        TOTAL[before].fetch_add(now.saturating_sub(SINCE.swap(now, Relaxed)), Relaxed);
-    }
-    before
+    BOOKS.enter(part, nanos)
 }
 
 /// Run `f` as part of `part`.
@@ -65,7 +96,7 @@ pub fn within<R>(part: Part, f: impl FnOnce() -> R) -> R {
 
 /// The nanoseconds in each part since the last call, in [`Part`]'s order.
 pub fn take() -> [u64; PARTS] {
-    std::array::from_fn(|i| TOTAL[i].swap(0, Relaxed))
+    BOOKS.take()
 }
 
 #[cfg(test)]
@@ -74,21 +105,21 @@ mod tests {
 
     #[test]
     fn time_goes_to_the_part_entered() {
+        // Books of its own, and times given: other tests run the runtime beside this one.
+        let books = Books::new();
+        let at = |t: u64| move || t;
         // Counting starts inside a call.
-        let before = enter(Part::Windows as usize);
-        set_on(true);
-        enter(before);
-        within(Part::Windows, || {
-            within(Part::Wait, || {
-                std::thread::sleep(std::time::Duration::from_millis(5))
-            });
-        });
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        within(Part::Windows, || ());
-        let t = take();
-        assert!(t[Part::Game as usize] >= 4_000_000);
-        assert!(t[Part::Wait as usize] >= 4_000_000);
-        assert!(t[Part::Windows as usize] < t[Part::Wait as usize]);
-        set_on(false);
+        let before = books.enter(Part::Windows as usize, at(0));
+        books.set_on(true, at(10));
+        books.enter(before, at(15));
+        let game = books.enter(Part::Windows as usize, at(35));
+        let windows = books.enter(Part::Wait as usize, at(36));
+        books.enter(windows, at(46));
+        books.enter(game, at(49));
+        let spent = books.take();
+        assert_eq!(spent[Part::Game as usize], 20);
+        assert_eq!(spent[Part::Windows as usize], 5 + 1 + 3);
+        assert_eq!(spent[Part::Wait as usize], 10);
+        assert_eq!(books.take(), [0; PARTS]);
     }
 }
