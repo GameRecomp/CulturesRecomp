@@ -97,9 +97,17 @@ fn traps_name_what_is_missing() {
 
 #[test]
 fn repeated_string_instructions_loop() {
-    // rep movsd
-    let i = rc_x86::lift_insn(&dec(&[0xf3, 0xa5]), Flow::Next, None);
-    assert_eq!(i.term, Term::Next);
+    // rep movsd and rep stosb are one block each, done by the runtime.
+    for (bytes, fill, size) in [([0xf3, 0xa5], false, 4), ([0xf3, 0xaa], true, 1)] {
+        let i = rc_x86::lift_insn(&dec(&bytes), Flow::Next, None);
+        assert_eq!(i.term, Term::Next);
+        assert_eq!(
+            i.stmts,
+            [Stmt::Helper(rc_ir::Helper::RepString { fill, bytes: size })]
+        );
+    }
+    // A search loops.
+    let i = rc_x86::lift_insn(&dec(&[0xf2, 0xae]), Flow::Next, None);
     assert!(
         matches!(i.stmts.as_slice(), [Stmt::Loop(body)] if matches!(body.first(), Some(Stmt::BreakIf(_))))
     );
