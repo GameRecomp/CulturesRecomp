@@ -490,6 +490,10 @@ pub fn window(width: i32, height: i32) -> bool {
                 return false;
             }
             SDL_SetRenderVSync(v.renderer, 1);
+            if !web {
+                // The smallest frame the games draw.
+                SDL_SetWindowMinimumSize(v.window, MOVIE.0, MOVIE.1);
+            }
             if !web && v.display.fullscreen {
                 SDL_SetWindowFullscreen(v.window, true);
             }
