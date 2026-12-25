@@ -5,7 +5,7 @@ members = [
     "app", "platform","recomp/crates/*", "runtime", "hle", "mpeg"]
 
 [workspace.package]
-version = "0.0.1"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.88"
@@ -32,8 +32,17 @@ cranelift-frontend = { version = "0.137", default-features = false, features = [
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# Debug builds stay playable: what translates the games' code, and what comes from outside, is
-# optimized. The runtime, HLE, platform and program are not, for the debugger.
+# Debug builds stay playable: what translates the games' code, the movie decoder and what comes
+# from outside are optimized; the runtime, HLE and platform a little (they draw every pixel), so
+# that the debugger still follows them. The program is not.
+[profile.dev.package.rc-mpeg]
+opt-level = 2
+[profile.dev.package.rc-runtime]
+opt-level = 1
+[profile.dev.package.rc-hle]
+opt-level = 1
+[profile.dev.package.rc-platform]
+opt-level = 1
 [profile.dev.package."*"]
 opt-level = 2
 [profile.dev.package.rc-discover]
