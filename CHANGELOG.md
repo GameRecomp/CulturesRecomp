@@ -27,7 +27,7 @@ your own copy. Nothing of the games is included or downloaded.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,
-  frame limit, mouse pointer, gamepad, touch gestures.
+  scaling (pixel exact or smooth), frame limit, mouse pointer, gamepad, touch gestures.
 - Gamepad and touch control.
 - The games' own graphics options show the level of detail only; the rest is in the settings menu.
 - Written in Rust on SDL3. No C compiler is needed to play.
