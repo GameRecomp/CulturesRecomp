@@ -16,6 +16,8 @@ rc-ir.workspace = true
 rc-x86.workspace = true
 rc-emit-wasm.workspace = true
 sha2 = "0.10"
+crc32fast = "1"
+miniz_oxide = "0.8"
 
 [lints]
 workspace = true

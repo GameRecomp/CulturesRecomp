@@ -76,11 +76,10 @@ fn bundled_code() -> Option<PathBuf> {
 pub fn prepare(dir: &Path, cache: &Path) -> Result<(), String> {
     let id = code::identify(dir)?;
     let game = games::by_id(&id.manifest.game.id).ok_or("a game the program does not know")?;
-    let others = ["Game.exe", "GameMp.exe", "Editor.exe", "Cultures2MP.exe"];
     let main = executable(game, dir, None)?;
     let mut programs = vec![main.clone()];
     programs.extend(
-        others
+        rc_convert::code::PROGRAMS
             .iter()
             .filter(|n| !n.eq_ignore_ascii_case(&main) && code::install_file(dir, n).is_some())
             .map(|n| n.to_string()),

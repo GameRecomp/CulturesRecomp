@@ -7,6 +7,7 @@
 //! The browser's objects are used through the few helpers in `js`.
 
 mod js;
+mod package;
 mod page;
 mod store;
 mod worker;

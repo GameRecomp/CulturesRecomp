@@ -30,3 +30,5 @@ footer { margin-top: 3rem; }
 #systems { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
 #systems a { display: inline-block; text-decoration: none; }
 #systems a:not([href]) { color: #5c6a7e; background: transparent; border-style: dashed; cursor: default; }
+#games div.downloads { flex-wrap: wrap; justify-content: center; }
+#games div.downloads button { font-size: .8rem; padding: .2rem .5rem; }

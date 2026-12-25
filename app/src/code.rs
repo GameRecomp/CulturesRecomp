@@ -44,56 +44,11 @@ mod compiled {
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+    use rc_convert::code as shared;
     use rc_convert::lift::{self, Program};
     use rc_emit_native::{Compiled, Compiler, Options, Target};
-    use rc_manifest::{Role, Treatment, sha256_hex};
 
     use super::{Identity, read};
-
-    /// The binaries of an install that running `exe` needs: it and the DLLs lifted with it.
-    fn needed(dir: &Path, id: &Identity, exe: &str) -> Vec<(rc_manifest::Binary, Vec<u8>)> {
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for b in &id.manifest.binaries {
-            let wanted = matches!(b.role, Role::Library) || b.name.eq_ignore_ascii_case(exe);
-            if b.treatment != Treatment::Lift || !wanted {
-                continue;
-            }
-            // The build of this name the install has: by its hash.
-            let Some(data) = read(dir, &b.name) else {
-                continue;
-            };
-            if sha256_hex(&data) == b.sha256 && seen.insert(b.name.to_ascii_lowercase()) {
-                out.push((b.clone(), data));
-            }
-        }
-        out
-    }
-
-    /// Lift the program `exe` of an install.
-    fn lift_program(
-        binaries: Vec<(rc_manifest::Binary, Vec<u8>)>,
-        game: &str,
-    ) -> Result<Program, String> {
-        let manifests = lift::manifests()?;
-        let mut loaded = Vec::new();
-        for (b, data) in binaries {
-            let known = lift::find(&manifests, &b.sha256, &|g| g == game);
-            let mut l = lift::load(&data, &b.name, known, None, true)?;
-            // The multiplayer and editor builds are programs of their own here.
-            let not_library = l
-                .known
-                .as_mut()
-                .filter(|k| !matches!(k.binary.role, Role::Library));
-            if let Some(k) = not_library {
-                k.binary.role = Role::Main;
-            }
-            loaded.push(l);
-        }
-        lift::programs(&loaded)?
-            .pop()
-            .ok_or_else(|| "nothing to lift".to_string())
-    }
 
     /// Compile a program for this machine, on all its cores.
     fn compile(p: &Program) -> Result<Vec<u8>, String> {
@@ -147,7 +102,7 @@ mod compiled {
     fn build_stamp() -> String {
         let hash = env!("RC_GIT_HASH");
         if !hash.ends_with("-dirty") && hash != "unknown" {
-            return format!("{}/{hash}", env!("CARGO_PKG_VERSION"));
+            return shared::stamp(env!("CARGO_PKG_VERSION"), hash);
         }
         let file = std::env::current_exe().and_then(std::fs::metadata);
         let (len, time) = file.map_or((0, None), |m| (m.len(), m.modified().ok()));
@@ -170,18 +125,14 @@ mod compiled {
         cache: &Path,
         bundled: Option<&Path>,
     ) -> Result<Vec<u8>, String> {
-        let binaries = needed(dir, id, exe);
-        if !binaries.iter().any(|b| b.0.name.eq_ignore_ascii_case(exe)) {
+        let binaries = shared::needed(&id.manifest, exe, &mut |name| read(dir, name));
+        if !shared::holds(&binaries, exe) {
             return Err(format!(
                 "{exe} of {} is not a build the program knows",
                 dir.display()
             ));
         }
-        let mut key = build_stamp();
-        for b in &binaries {
-            key.push_str(&b.0.sha256);
-        }
-        let name = format!("{}.bin", &sha256_hex(key.as_bytes())[..32]);
+        let name = shared::name(&build_stamp(), &binaries);
         let file = cache.join(&name);
         for place in bundled.map(|b| b.join(&name)).iter().chain([&file]) {
             if let Ok(blob) = std::fs::read(place) {
@@ -190,7 +141,8 @@ mod compiled {
         }
         eprintln!("preparing {exe} (once) ...");
         let start = std::time::Instant::now();
-        let blob = compile(&lift_program(binaries, &id.manifest.game.id)?)?;
+        let lifted = shared::lift(binaries, &id.manifest.game.id).map_err(|e| e.to_string())?;
+        let blob = compile(&lifted)?;
         eprintln!("prepared in {:.1} s", start.elapsed().as_secs_f32());
         // Written whole or not at all; without the file the next start compiles again.
         let part = file.with_extension("part");

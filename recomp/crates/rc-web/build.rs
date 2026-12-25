@@ -19,7 +19,23 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The revision, as app/build.rs has it: a package's code must be named as the program in it
+/// will look for it.
+fn revision() {
+    let hash = std::process::Command::new("git")
+        .args(["describe", "--always", "--dirty"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|| "unknown".into());
+    println!("cargo:rustc-env=RC_GIT_HASH={hash}");
+    println!("cargo:rerun-if-changed=../../../.git/HEAD");
+    println!("cargo:rerun-if-changed=../../../.git/index");
+}
+
 fn main() {
+    revision();
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut list = Vec::new();
     for c in [

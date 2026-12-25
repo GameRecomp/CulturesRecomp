@@ -128,6 +128,23 @@ impl Writer {
     }
 }
 
+/// The folder of the packages made for downloading; only the newest is kept.
+pub async fn downloads() -> Result {
+    let storage = js::get(&js::global("navigator"), "storage");
+    let root = js::ask(&storage, "getDirectory", &[]).await?;
+    js::ask(&root, "getDirectoryHandle", &["downloads".into(), create()]).await
+}
+
+/// Delete the packages of before.
+pub async fn clear_downloads() -> Result<()> {
+    let storage = js::get(&js::global("navigator"), "storage");
+    let root = js::ask(&storage, "getDirectory", &[]).await?;
+    let options = js::object(&[("recursive", true.into())]);
+    // There may be none.
+    let _ = js::ask(&root, "removeEntry", &["downloads".into(), options]).await;
+    Ok(())
+}
+
 /// The complete games, by title.
 pub async fn list() -> Result<Vec<Info>> {
     let games = games().await?;

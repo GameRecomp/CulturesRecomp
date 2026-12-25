@@ -95,6 +95,7 @@ fn from_worker(event: JsValue) {
                 Some("identify") => tr("Reading the installer", "Installer wird gelesen"),
                 Some("lift") => tr("Reading the programs", "Programme werden gelesen"),
                 Some("compile") => tr("Compiling the game's code", "Spielcode wird übersetzt"),
+                Some("package") => tr("Packing the download", "Download wird gepackt"),
                 _ => tr("Unpacking the game", "Spiel wird entpackt"),
             };
             let n = |k: &str| get(k).as_f64().unwrap_or(0.0);
@@ -191,9 +192,60 @@ fn class(element: &JsValue, name: &str) {
     js::set(element, "className", name);
 }
 
+/// The programs on this site that a game can be packed with: system and file.
+async fn templates() -> Vec<(&'static str, String)> {
+    let Ok(listed) = fetch("platforms.json").await else {
+        return Vec::new();
+    };
+    let Ok(listed) = js_sys::JSON::parse(&String::from_utf8_lossy(&listed)) else {
+        return Vec::new();
+    };
+    SYSTEMS
+        .into_iter()
+        .filter(|(system, _)| crate::package::target(system).is_some())
+        .filter_map(|(system, name)| Some((name, js::get(&listed, system).as_string()?)))
+        .collect()
+}
+
+/// Pack the stored game for a system and hand the file to the browser to save.
+fn download(key: String, file: String) {
+    if busy() {
+        return;
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        failed("");
+        let done = async {
+            let system = file
+                .strip_prefix("cultures-")
+                .and_then(|f| f.split_once('.'))
+                .map_or("", |f| f.0);
+            let request = js::object(&[
+                ("kind", "package".into()),
+                ("key", key.as_str().into()),
+                ("system", system.into()),
+                ("template", format!("downloads/{file}").into()),
+            ]);
+            let name = work(request).await?.as_string().unwrap_or_default();
+            let folder = store::downloads().await?;
+            let blob = store::blob(&folder, &name).await?;
+            let url = js::call(&js::global("URL"), "createObjectURL", &[blob])?;
+            let link = js::call(&document(), "createElement", &["a".into()])?;
+            js::set(&link, "href", url);
+            js::set(&link, "download", name);
+            js::call(&link, "click", &[])?;
+            Ok::<(), JsValue>(())
+        };
+        if let Err(e) = done.await {
+            status("", 0.0, 1.0);
+            failed(&js::message(&e));
+        }
+    });
+}
+
 /// A card for each game: its icon, and to play or add it.
 async fn games() -> Result<()> {
     let stored = store::list().await?;
+    let templates = templates().await;
     let list = element("games");
     js::set(&list, "textContent", "");
     for (id, title) in GAMES {
@@ -240,6 +292,22 @@ async fn games() -> Result<()> {
             let gone = button(&row, "✕", move || remove(key.clone()))?;
             class(&gone, "remove");
             js::set(&gone, "title", tr("Remove", "Entfernen"));
+            // The same game to run without a browser.
+            if !templates.is_empty() {
+                let row = append(&card, "div", "")?;
+                class(&row, "downloads");
+                for (name, file) in &templates {
+                    let (key, file) = (g.key.clone(), file.clone());
+                    let take = button(&row, &format!("⬇ {name}"), move || {
+                        download(key.clone(), file.clone())
+                    })?;
+                    let title = tr(
+                        "Download this game with the program, ready to play",
+                        "Dieses Spiel mit dem Programm herunterladen, spielfertig",
+                    );
+                    js::set(&take, "title", title);
+                }
+            }
         }
     }
     Ok(())

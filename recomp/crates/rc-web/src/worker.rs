@@ -97,7 +97,7 @@ fn post(members: &[(&str, JsValue)]) {
     let _ = js::call(&js_sys::global(), "postMessage", &[js::object(members)]);
 }
 
-fn progress(stage: &str, done: u64, total: u64) {
+pub(crate) fn progress(stage: &str, done: u64, total: u64) {
     post(&[
         ("type", "progress".into()),
         ("stage", stage.into()),
@@ -288,6 +288,10 @@ async fn answer(request: JsValue) {
     let done = match js::get(&request, "kind").as_string().as_deref() {
         Some("add") => add(js::get(&request, "file")).await,
         Some("update") => update(&js::get(&request, "key").as_string().unwrap_or_default()).await,
+        Some("package") => {
+            let text = |k: &str| js::get(&request, k).as_string().unwrap_or_default();
+            crate::package::make(&text("key"), &text("system"), &text("template")).await
+        }
         _ => Err(JsValue::from_str("an unknown request")),
     };
     let (kind, text) = match done {

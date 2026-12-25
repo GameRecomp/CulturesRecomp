@@ -763,6 +763,8 @@ dependencies = [
 name = "rc-convert"
 version = "1.0.0"
 dependencies = [
+ "crc32fast",
+ "miniz_oxide 0.8.9",
  "rc-discover",
  "rc-emit-wasm",
  "rc-ir",
@@ -881,6 +883,7 @@ version = "1.0.0"
 dependencies = [
  "js-sys",
  "rc-convert",
+ "rc-emit-native",
  "serde",
  "serde_json",
  "wasm-bindgen",
