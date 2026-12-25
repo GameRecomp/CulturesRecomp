@@ -41,3 +41,5 @@ vendored = [
     "sdl3-mixer-sys/sdlmixer-vorbis-stb",
     "sdl3-mixer-sys/no-sdlmixer-vorbis-vorbisfile",
 ]
+# Type-check another system's code without its SDL (cargo check --features rc-platform/no-link).
+no-link = ["sdl3-sys/no-link", "sdl3-ttf-sys/no-link", "sdl3-mixer-sys/no-link"]

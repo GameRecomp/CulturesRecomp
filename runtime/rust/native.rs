@@ -213,13 +213,13 @@ pub fn target() -> Option<&'static str> {
 /// Executable memory holding a copy of `src`.
 #[cfg(all(unix, not(target_os = "emscripten")))]
 fn map_code(src: &[u8]) -> Option<*const u8> {
-    let jit = cfg!(all(target_vendor = "apple", target_arch = "aarch64"));
-    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    let jit = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     let (prot, extra) = (
         libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
         libc::MAP_JIT,
     );
-    #[cfg(not(all(target_vendor = "apple", target_arch = "aarch64")))]
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     let (prot, extra) = (libc::PROT_READ | libc::PROT_WRITE, 0);
     // SAFETY: a new anonymous mapping, filled and then made executable.
     unsafe {
@@ -234,10 +234,10 @@ fn map_code(src: &[u8]) -> Option<*const u8> {
         if p == libc::MAP_FAILED {
             return None;
         }
-        #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         libc::pthread_jit_write_protect_np(0);
         std::ptr::copy_nonoverlapping(src.as_ptr(), p.cast(), src.len());
-        #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         libc::pthread_jit_write_protect_np(1);
         if !jit && libc::mprotect(p, src.len(), libc::PROT_READ | libc::PROT_EXEC) != 0 {
             return None;

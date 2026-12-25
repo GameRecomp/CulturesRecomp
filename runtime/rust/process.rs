@@ -168,7 +168,7 @@ pub fn alloc_str(s: &[u8]) -> u32 {
 /// Leave the process (`ExitProcess`).
 pub fn exit(code: u32) -> ! {
     // SAFETY: flushing every C stream has no requirements.
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(unix, not(target_family = "wasm")))]
     unsafe {
         libc::fflush(std::ptr::null_mut());
     }

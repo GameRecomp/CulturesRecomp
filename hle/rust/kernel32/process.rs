@@ -384,7 +384,7 @@ stdcall! {
     }
     fn resume_thread(c, h) { thread::suspend(h, -1).unwrap_or(u32::MAX) }
     fn suspend_thread(c, h) { thread::suspend(h, 1).unwrap_or(u32::MAX) }
-    fn get_last_error(c) { rc_runtime::ffi::rc_last_error.load(Relaxed) }
+    fn get_last_error(c) { rc_runtime::ffi::LAST_ERROR.load(Relaxed) }
     fn set_last_error_a(c, e) {
         set_last_error(e);
         0

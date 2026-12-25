@@ -367,10 +367,11 @@ fn coverage(exe: &Path, instances: &[Instance]) -> Result<bool, String> {
 }
 
 /// The runtime, as the static library the harness links.
-fn runtime(root: &Path) -> Result<PathBuf, String> {
+fn runtime(root: &Path, triple: Option<&str>) -> Result<PathBuf, String> {
     let target = root.join("build/difftest/cargo");
     run(
         Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args(triple.map(|t| format!("--config=build.target=\"{t}\"")))
             .args([
                 "rustc",
                 "--release",
@@ -384,7 +385,9 @@ fn runtime(root: &Path) -> Result<PathBuf, String> {
             .arg(&target)
             .current_dir(root),
     )?;
-    Ok(target.join("release/librc_runtime.a"))
+    Ok(target
+        .join(triple.unwrap_or(""))
+        .join("release/librc_runtime.a"))
 }
 
 /// The reference runner (32-bit code) and the harness.
@@ -412,7 +415,7 @@ fn build(root: &Path, work: &Path) -> Result<(), String> {
         .arg("-o")
         .arg(work.join("ref32")))?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-    let runtime = runtime(root)?;
+    let runtime = runtime(root, None)?;
     run(Command::new(&cc)
         .args(["-std=c11", "-O2", "-I"])
         .arg(&td)
@@ -436,11 +439,15 @@ fn have(prog: &str) -> bool {
 /// rc-emit-wasm modules at run time.
 fn build_wasm(root: &Path, work: &Path) -> Result<(), String> {
     let td = root.join("tools/difftest");
+    let runtime = runtime(root, Some("wasm32-unknown-emscripten"))?;
     let mut c = Command::new("emcc");
     c.args(["-std=c11", "-O2", "-I"])
         .arg(&td)
-        .arg(td.join("harness.c"));
+        .arg(td.join("harness.c"))
+        .arg(&runtime);
     c.args([
+        // As the runtime is built (.cargo/config.toml).
+        "-fwasm-exceptions",
         "-sENVIRONMENT=node",
         "-sNODERAWFS=1",
         "-sALLOW_MEMORY_GROWTH=1",

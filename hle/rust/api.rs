@@ -71,7 +71,7 @@ pub fn register(dll: &str, defs: &[(&str, GuestFn)]) {
 
 /// The guest's last-error value (`GetLastError`).
 pub fn set_last_error(e: u32) {
-    rc_runtime::ffi::rc_last_error.store(e, Relaxed);
+    rc_runtime::ffi::LAST_ERROR.store(e, Relaxed);
 }
 
 /// Lock a module's state. Never hold it while guest code runs.

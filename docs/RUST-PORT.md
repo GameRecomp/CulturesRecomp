@@ -43,6 +43,9 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   (tested with synthetic events; not tried on a touch screen)
 - [ ] Targets: Linux/Windows x86-64 and ARM64, macOS, Android, iOS, Switch (open: translated code where no
       program may make code executable)
+  - So far: `cargo check --features rc-platform/no-link` passes for Windows (x86-64, ARM64), macOS,
+    Android and iOS; nothing but Linux and the browser has been built or run. Next: a Windows build with
+    llvm-mingw run under Wine, then the Android package (gone with the C build, not yet restored).
 - [x] Web in Rust: the page and its worker (`rc-web`) add a game from its installer or zip and lift it in
   the browser; the player is `cultures` built with Emscripten (`tools/build-web`). Seen in Firefox 158:
   adding, playing the start of Cultures 1 and Northland, the settings menu. Not tried: the Saga zip,
