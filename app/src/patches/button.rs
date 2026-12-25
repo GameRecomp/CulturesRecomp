@@ -10,6 +10,7 @@
 //! text is given where the page fetches an entry's.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use rc_runtime::cpu::{Cpu, EAX, EBP, ECX, ESI, ESP};
 use rc_runtime::{dispatch, imports, mem, vm};
@@ -18,6 +19,8 @@ use rc_runtime::{dispatch, imports, mem, vm};
 /// text of a number, the button's constructor, the window's "add".
 #[derive(Clone, Copy)]
 struct Build {
+    /// Where the page lays out its first button.
+    first: u32,
     command: u32,
     added: u32,
     new: u32,
@@ -25,8 +28,17 @@ struct Build {
     add: u32,
 }
 
-const fn build(command: u32, added: u32, new: u32, _text: u32, ctor: u32, add: u32) -> Build {
+const fn build(
+    first: u32,
+    command: u32,
+    added: u32,
+    new: u32,
+    _text: u32,
+    ctor: u32,
+    add: u32,
+) -> Build {
     Build {
+        first,
         command,
         added,
         new,
@@ -37,6 +49,7 @@ const fn build(command: u32, added: u32, new: u32, _text: u32, ctor: u32, add: u
 
 const BUILDS: [Build; 13] = [
     build(
+        0x004a_f3b7,
         0x004a_d55a,
         0x004a_f448,
         0x004d_0d2d,
@@ -45,6 +58,7 @@ const BUILDS: [Build; 13] = [
         0x0046_c06f,
     ), // cultures2 Cultures2.exe e3ba0b22
     build(
+        0x004a_f38a,
         0x004a_d52d,
         0x004a_f41b,
         0x004c_ffbd,
@@ -53,6 +67,7 @@ const BUILDS: [Build; 13] = [
         0x0046_c00c,
     ), // cultures2 Cultures2MP.exe 01beaa31
     build(
+        0x004c_18c7,
         0x004b_fa55,
         0x004c_1965,
         0x004e_5ddd,
@@ -61,6 +76,7 @@ const BUILDS: [Build; 13] = [
         0x0047_85b1,
     ), // eighthwonder Game.exe 7ea1ff9d
     build(
+        0x004b_fbda,
         0x004b_dd81,
         0x004b_fc78,
         0x004e_281d,
@@ -69,6 +85,7 @@ const BUILDS: [Build; 13] = [
         0x0047_743a,
     ), // eighthwonder GameMp.exe bdf07c34
     build(
+        0x004b_c2e7,
         0x004b_a48e,
         0x004b_c385,
         0x004d_f7bd,
@@ -77,6 +94,7 @@ const BUILDS: [Build; 13] = [
         0x0047_4818,
     ), // northland Game.exe 538fce0d
     build(
+        0x004b_caa2,
         0x004b_ac49,
         0x004b_cb40,
         0x004d_ee1d,
@@ -85,6 +103,7 @@ const BUILDS: [Build; 13] = [
         0x0047_4ff8,
     ), // northland GameMp.exe 698539de
     build(
+        0x004c_291c,
         0x004c_0aaa,
         0x004c_29ba,
         0x004e_7efd,
@@ -93,6 +112,7 @@ const BUILDS: [Build; 13] = [
         0x0047_947e,
     ), // saga Game.exe 1ac4f291
     build(
+        0x004c_2880,
         0x004c_0a0e,
         0x004c_291e,
         0x004e_5b5d,
@@ -101,6 +121,7 @@ const BUILDS: [Build; 13] = [
         0x0047_93be,
     ), // saga GameMp.exe 5a3c57c0
     build(
+        0x004c_0600,
         0x004b_e7a7,
         0x004c_069e,
         0x004e_55bd,
@@ -109,6 +130,7 @@ const BUILDS: [Build; 13] = [
         0x0047_7d18,
     ), // saga GameSaga.exe a712d51a
     build(
+        0x004c_184b,
         0x004b_f9d9,
         0x004c_18e9,
         0x004e_498d,
@@ -117,6 +139,7 @@ const BUILDS: [Build; 13] = [
         0x0047_8560,
     ), // 8th_wonder_german GameMp.exe f3d97155
     build(
+        0x004b_fc7f,
         0x004b_de26,
         0x004b_fd1d,
         0x004e_3c3d,
@@ -125,6 +148,7 @@ const BUILDS: [Build; 13] = [
         0x0047_74c2,
     ), // 8th_wonder_spanish Game.exe 5d0c5751
     build(
+        0x004b_fbda,
         0x004b_dd81,
         0x004b_fc78,
         0x004e_281d,
@@ -133,6 +157,7 @@ const BUILDS: [Build; 13] = [
         0x0047_743a,
     ), // 8th_wonder_spanish GameMp.exe 0488895e
     build(
+        0x004b_c236,
         0x004b_a3dd,
         0x004b_c2d4,
         0x004d_e3ad,
@@ -141,6 +166,15 @@ const BUILDS: [Build; 13] = [
         0x0047_47a8,
     ), // northland_german GameMp.exe c2657bcf
 ];
+
+/// The page's three buttons start this much higher than its two did, to sit in its middle.
+const RAISED: u32 = 0x36;
+/// The space below a button; the engine leaves less below its last one.
+const GAP: u32 = 0x24;
+const LAST_GAP: u32 = 0x10;
+
+/// Where the first button of the page being built was put.
+static TOP: AtomicU32 = AtomicU32::new(0);
 
 /// The button's command; the engine's "Exit Game" and "Restart Game" are 0x32c8 and 0x32c9.
 const COMMAND: u32 = 0x32ca;
@@ -203,8 +237,21 @@ unsafe fn make(c: *mut Cpu, b: Build) {
     debug_assert_eq!((*c).r[ESP], registers[ESP]);
 }
 
+unsafe extern "C" fn first(c: *mut Cpu) {
+    let y = (*c).r[EBP].wrapping_sub(RECT - 4);
+    let top = mem::ld32(y).wrapping_sub(RAISED);
+    mem::st32(y, top);
+    TOP.store(top, Relaxed);
+}
+
 unsafe extern "C" fn added(c: *mut Cpu) {
     if let Some(&b) = BUILDS.iter().find(|b| b.added == (*c).eip) {
+        let rect = (*c).r[EBP].wrapping_sub(RECT);
+        let (y, height) = (mem::ld32(rect + 4), mem::ld32(rect + 12));
+        // After "Restart Game" (left out in a multiplayer game) the same space as above it.
+        if y.wrapping_sub(TOP.load(Relaxed)) > height + GAP {
+            mem::st32(rect + 4, y + GAP - LAST_GAP);
+        }
         make(c, b);
     }
 }
@@ -263,6 +310,7 @@ pub fn register_cultures1() {
 
 pub fn register() {
     for b in BUILDS {
+        dispatch::on_point(b.first, first);
         dispatch::on_point(b.added, added);
         dispatch::on_point(b.command, command);
     }

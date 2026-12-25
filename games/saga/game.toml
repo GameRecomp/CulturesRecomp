@@ -45,6 +45,7 @@ points = [
     0x00402656, # pictures: the loading screen is stretched to the screen
     0x00402d49, # pictures: the title and pre pictures is stretched to the screen
     0x00491d53, # pictures: the text screen is stretched to the screen
+    0x004c291c, # recomp button: the first button of the page is laid out
     0x004c0aaa, # recomp button: the options window hears a command
     0x004c29ba, # recomp button: "Restart Game" has been added
 ]
@@ -72,6 +73,7 @@ points = [
     0x0040264a, # pictures: the loading screen is stretched to the screen
     0x00402cc5, # pictures: the title and pre pictures is stretched to the screen
     0x0049033b, # pictures: the text screen is stretched to the screen
+    0x004c0600, # recomp button: the first button of the page is laid out
     0x004be7a7, # recomp button: the options window hears a command
     0x004c069e, # recomp button: "Restart Game" has been added
 ]
@@ -97,6 +99,7 @@ points = [
     0x004025c7, # pictures: the loading screen is stretched to the screen
     0x00402cba, # pictures: the title and pre pictures is stretched to the screen
     0x00491c7f, # pictures: the text screen is stretched to the screen
+    0x004c2880, # recomp button: the first button of the page is laid out
     0x004c0a0e, # recomp button: the options window hears a command
     0x004c291e, # recomp button: "Restart Game" has been added
 ]

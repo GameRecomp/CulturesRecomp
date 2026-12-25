@@ -60,6 +60,7 @@ points = [
     0x004025f7, # pictures: the loading screen is stretched to the screen
     0x00402c72, # pictures: the title and pre pictures is stretched to the screen
     0x00490e94, # pictures: the text screen is stretched to the screen
+    0x004c18c7, # recomp button: the first button of the page is laid out
     0x004bfa55, # recomp button: the options window hears a command
     0x004c1965, # recomp button: "Restart Game" has been added
 ]
@@ -87,6 +88,7 @@ points = [
     0x00402563, # pictures: the loading screen is stretched to the screen
     0x00402bdf, # pictures: the title and pre pictures is stretched to the screen
     0x0048fb0d, # pictures: the text screen is stretched to the screen
+    0x004bfc7f, # recomp button: the first button of the page is laid out
     0x004bde26, # recomp button: the options window hears a command
     0x004bfd1d, # recomp button: "Restart Game" has been added
 ]
@@ -112,6 +114,7 @@ points = [
     0x00402533, # pictures: the loading screen is stretched to the screen
     0x00402baf, # pictures: the title and pre pictures is stretched to the screen
     0x0048fac8, # pictures: the text screen is stretched to the screen
+    0x004bfbda, # recomp button: the first button of the page is laid out
     0x004bdd81, # recomp button: the options window hears a command
     0x004bfc78, # recomp button: "Restart Game" has been added
 ]
@@ -137,6 +140,7 @@ points = [
     0x004025c7, # pictures: the loading screen is stretched to the screen
     0x00402c42, # pictures: the title and pre pictures is stretched to the screen
     0x00490e36, # pictures: the text screen is stretched to the screen
+    0x004c184b, # recomp button: the first button of the page is laid out
     0x004bf9d9, # recomp button: the options window hears a command
     0x004c18e9, # recomp button: "Restart Game" has been added
 ]
@@ -162,6 +166,7 @@ points = [
     0x00402533, # pictures: the loading screen is stretched to the screen
     0x00402baf, # pictures: the title and pre pictures is stretched to the screen
     0x0048fac8, # pictures: the text screen is stretched to the screen
+    0x004bfbda, # recomp button: the first button of the page is laid out
     0x004bdd81, # recomp button: the options window hears a command
     0x004bfc78, # recomp button: "Restart Game" has been added
 ]
