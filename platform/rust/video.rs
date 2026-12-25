@@ -140,11 +140,10 @@ impl Video {
 
     /// Points (the cursor's unit) per frame pixel, and pixels per point.
     fn shown_scale(&self) -> (f32, f32) {
-        let (mut points, mut density) = (1.0, 1.0);
         #[cfg(target_os = "emscripten")]
-        {
-            points = crate::host::web::canvas_css_scale();
-        }
+        let (mut points, density) = (crate::host::web::canvas_css_scale(), 1.0);
+        #[cfg(not(target_os = "emscripten"))]
+        let (mut points, mut density) = (1.0, 1.0);
         #[cfg(not(target_os = "emscripten"))]
         if !self.window.is_null()
             && !self.renderer.is_null()

@@ -62,6 +62,30 @@ pub fn resolve(root: &[u8], rel: &[u8], create_missing: bool) -> Option<Vec<u8>>
     Some(out)
 }
 
+/// In a browser a game file's bytes are fetched from its storage before they are read: the next
+/// `len` bytes from `pos` of `file`. Every read of a game file asks first.
+pub fn prefetch(_file: &std::fs::File, _pos: u64, _len: u64) {
+    #[cfg(target_os = "emscripten")]
+    {
+        use std::os::fd::AsRawFd;
+        extern "C" {
+            fn rc_web_prefetch(fd: i32, pos: u32, len: u32);
+        }
+        // SAFETY: the file's own descriptor.
+        unsafe { rc_web_prefetch(_file.as_raw_fd(), _pos as u32, _len as u32) };
+    }
+}
+
+/// A whole game or user file.
+pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut f = std::fs::File::open(path)?;
+    let len = f.metadata()?.len();
+    prefetch(&f, 0, len);
+    let mut data = Vec::with_capacity(len as usize);
+    std::io::Read::read_to_end(&mut f, &mut data)?;
+    Ok(data)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

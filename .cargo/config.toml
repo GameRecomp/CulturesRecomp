@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# The C libraries for the browser (SDL, FreeType) must unwind as Rust does.
+[env]
+CFLAGS_wasm32_unknown_emscripten = "-fwasm-exceptions -sSUPPORT_LONGJMP=wasm"
+CXXFLAGS_wasm32_unknown_emscripten = "-fwasm-exceptions -sSUPPORT_LONGJMP=wasm"

@@ -20,6 +20,7 @@ use crate::kernel32::file;
 use dls::Collection;
 use player::Player;
 use rc_runtime::clock;
+use rc_runtime::hostfs;
 use segment::{Segment, Variations, PPQ};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -359,7 +360,7 @@ fn read_in(search_dir: &[u8], name: &[u8]) -> Option<Vec<u8>> {
     } else {
         [search_dir, b"\\", name].concat()
     };
-    let data = file::guest_file(&path).and_then(|f| file::read_file(&f.0));
+    let data = file::guest_file(&path).and_then(|f| hostfs::read(&f.0).ok());
     if data.is_none() && trace(c"music") {
         eprintln!("[music] {}: not found", String::from_utf8_lossy(&path));
     }

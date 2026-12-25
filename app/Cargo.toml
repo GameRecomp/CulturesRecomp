@@ -16,6 +16,9 @@ rc-convert = { path = "../recomp/crates/rc-convert" }
 rc-manifest.workspace = true
 rc-media.workspace = true
 rc-pe.workspace = true
+
+# In a browser the page brings the code (rc-web compiles it to WebAssembly).
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 rc-emit-native.workspace = true
 
 [features]

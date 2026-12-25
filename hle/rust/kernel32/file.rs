@@ -159,25 +159,11 @@ impl Open {
         self.file.get_ref().metadata().map_or(0, |m| m.len())
     }
 
-    /// In a browser the page first fetches what the read needs from its storage.
-    fn prefetch(&mut self, _n: usize) {
-        #[cfg(target_os = "emscripten")]
-        {
-            use std::os::fd::AsRawFd;
-            extern "C" {
-                fn rc_web_prefetch(fd: i32, pos: u32, len: u32);
-            }
-            let pos = self.position() as u32;
-            // SAFETY: the file's own descriptor.
-            unsafe {
-                rc_web_prefetch(self.file.get_ref().as_raw_fd(), pos, (_n + 8192) as u32);
-            }
-        }
-    }
-
     /// Read until `into` is full or the file ends, as `fread` does.
     fn read(&mut self, into: &mut [u8]) -> usize {
-        self.prefetch(into.len());
+        // The buffer reads ahead.
+        let pos = self.position();
+        hostfs::prefetch(self.file.get_ref(), pos, into.len() as u64 + 8192);
         let mut n = 0;
         while n < into.len() {
             match self.file.read(&mut into[n..]) {
@@ -317,16 +303,8 @@ pub fn saved() {
     }
 }
 
-/// A whole game or user file.
-pub fn read_file(path: &std::path::Path) -> Option<Vec<u8>> {
-    let mut f = Open::new(File::open(path).ok()?);
-    let mut data = vec![0; usize::try_from(f.len()).ok()?];
-    let n = f.read(&mut data);
-    (n == data.len()).then_some(data)
-}
-
 fn copy_file(from: &std::path::Path, to: &std::path::Path) -> bool {
-    let ok = read_file(from).is_some_and(|d| std::fs::write(to, d).is_ok());
+    let ok = hostfs::read(from).is_ok_and(|d| std::fs::write(to, d).is_ok());
     saved();
     ok
 }

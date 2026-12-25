@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the web site: the page and worker (rc-web, through wasm-bindgen) and the player
+# (`cultures` built with Emscripten), with the fonts it draws the games' text with.
+#
+#   tools/build-web SITE_DIR
+#
+# Needs emsdk's environment (emcc), the Rust targets wasm32-unknown-unknown and
+# wasm32-unknown-emscripten, wasm-bindgen 0.2.130 and the Liberation fonts (FONT_DIR, or the
+# system's fonts-liberation). The site needs no server code; serve it over HTTPS or localhost.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+site=${1:?site directory}
+command -v emcc >/dev/null || { echo "build-web: no emcc (source emsdk_env.sh)" >&2; exit 1; }
+
+fonts=
+for d in "${FONT_DIR:-}" /usr/share/fonts/truetype/liberation /usr/share/fonts/truetype/liberation2 /usr/share/fonts/liberation; do
+    if [ -n "$d" ] && [ -f "$d/LiberationSans-Regular.ttf" ]; then
+        fonts=$d
+        break
+    fi
+done
+[ -n "$fonts" ] || { echo "build-web: no Liberation fonts (set FONT_DIR)" >&2; exit 1; }
+
+cargo build --release --target wasm32-unknown-emscripten -p cultures --features vendored
+cargo build --release --target wasm32-unknown-unknown -p rc-web
+
+rm -rf "$site"
+mkdir -p "$site/player/fonts"
+wasm-bindgen --target web --no-typescript --out-dir "$site" \
+    target/wasm32-unknown-unknown/release/rc_web.wasm
+cp web/index.html web/boot.js web/style.css tools/icons/cultures1.svg "$site/"
+out=target/wasm32-unknown-emscripten/release
+cp "$out/cultures.js" "$out/cultures.wasm" "$site/player/"
+for f in Sans Serif Mono; do
+    for s in Regular Bold Italic; do
+        cp "$fonts/Liberation$f-$s.ttf" "$site/player/fonts/"
+    done
+done
+echo "build-web: $site ($(du -sh "$site" | cut -f1))"

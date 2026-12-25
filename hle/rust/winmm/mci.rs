@@ -109,7 +109,7 @@ fn track_path(n: usize) -> Option<std::path::PathBuf> {
 }
 
 fn load_track(n: usize) -> *mut host::Sound {
-    match track_path(n).and_then(|p| std::fs::read(p).ok()) {
+    match track_path(n).and_then(|p| hostfs::read(&p).ok()) {
         // SAFETY: the platform copies the data.
         Some(d) => host::sound_load(&d),
         None => std::ptr::null_mut(),

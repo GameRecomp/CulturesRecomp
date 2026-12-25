@@ -20,6 +20,7 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("cultures-data"))
 }
 
+#[cfg(not(target_os = "emscripten"))]
 pub fn code_cache() -> PathBuf {
     home().join("code")
 }
@@ -175,6 +176,7 @@ pub fn add(source: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<Entry, S
 }
 
 /// Take a game out of the library. The files of a game added from a folder stay.
+#[cfg(not(target_os = "emscripten"))]
 pub fn remove(name: &str) -> Result<(), String> {
     let at = home().join("library").join(name);
     fs::remove_dir_all(&at).map_err(|e| format!("{}: {e}", at.display()))

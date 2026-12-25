@@ -3,6 +3,7 @@
 //! place it is, and what the program was doing ([`note`]). The handler only speaks; the crash
 //! then goes on as it would have, so a debugger or a core dump still sees it.
 
+#[cfg(not(target_os = "emscripten"))]
 use crate::{mem, vm};
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering::Relaxed};
@@ -27,6 +28,7 @@ pub fn noted() -> (*const c_char, [u32; 4]) {
 
 /// Report `host` if it is in guest memory. (The program is crashing: the little allocation
 /// here may at worst deadlock a process that would die anyway.)
+#[cfg(not(target_os = "emscripten"))]
 fn report(host: usize, write: bool) {
     let base = mem::base() as usize;
     if base == 0 || host < base || (host - base) as u64 >= mem::size() {

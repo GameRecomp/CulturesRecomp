@@ -11,6 +11,7 @@
 
 use super::file;
 use crate::api::*;
+use rc_runtime::hostfs;
 
 const RT_VERSION: u32 = 16;
 
@@ -67,7 +68,7 @@ fn find_version(b: &[u8]) -> Option<&[u8]> {
 /// The version resource of a guest file.
 fn version_of(path: u32) -> Option<Vec<u8>> {
     let (host, ..) = file::guest_file(cstr(path)?)?;
-    let data = file::read_file(&host)?;
+    let data = hostfs::read(&host).ok()?;
     find_version(&data).map(<[u8]>::to_vec)
 }
 

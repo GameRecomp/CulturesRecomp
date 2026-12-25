@@ -17,6 +17,7 @@ use crate::host;
 use crate::kernel32::file;
 use rc_mpeg::Mpeg;
 use rc_runtime::clock;
+use rc_runtime::hostfs;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
@@ -498,7 +499,7 @@ impl Graph {
             eprintln!("DirectShow: \"{shown}\": not found");
             return VFW_E_NOT_FOUND;
         };
-        let Some(mut mpeg) = file::read_file(&host.0).and_then(Mpeg::new) else {
+        let Some(mut mpeg) = hostfs::read(&host.0).ok().and_then(Mpeg::new) else {
             eprintln!("DirectShow: \"{shown}\": not an MPEG-1 system stream");
             return E_FAIL;
         };

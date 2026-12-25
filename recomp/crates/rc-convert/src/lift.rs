@@ -351,21 +351,3 @@ pub fn compile_wasm(p: &Program, progress: &mut dyn FnMut(usize)) -> Result<Vec<
     }
     rc_emit_wasm::link(&all, &p.modules).map_err(|e| e.to_string())
 }
-
-/// Compile a program to native code for `target` (rc-emit-native) on one thread; `progress`
-/// hears each function compiled.
-pub fn compile_native(
-    target: rc_emit_native::Target,
-    p: &Program,
-    progress: &mut dyn FnMut(usize),
-) -> Result<Vec<u8>, Error> {
-    let compiler = rc_emit_native::Compiler::new(target, rc_emit_native::Options::default())
-        .map_err(|e| e.to_string())?;
-    let entries: BTreeSet<u32> = p.functions.iter().map(|f| f.addr).collect();
-    let mut all = Vec::with_capacity(p.functions.len());
-    for f in &p.functions {
-        all.push(compiler.compile(f, &entries).map_err(|e| e.to_string())?);
-        progress(1);
-    }
-    rc_emit_native::link(target, &all, &p.modules).map_err(|e| e.to_string())
-}

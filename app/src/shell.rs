@@ -6,8 +6,10 @@ use std::ffi::{CString, c_char};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+#[cfg(not(target_os = "emscripten"))]
+use rc_runtime::native;
 use rc_runtime::process::{self, Config};
-use rc_runtime::{imports, native};
+use rc_runtime::{hostfs, imports};
 
 use crate::games::{self, Game};
 use crate::{code, library};
@@ -52,7 +54,7 @@ pub fn install_language(dir: &Path, variant: &str) -> Option<&'static str> {
             name.starts_with("goggame-") && name.ends_with(".info")
         });
     let text = info
-        .and_then(|e| std::fs::read(e.path()).ok())
+        .and_then(|e| hostfs::read(&e.path()).ok())
         .unwrap_or_default();
     let text = String::from_utf8_lossy(&text).to_ascii_lowercase();
     // "German", "german": GOG writes either.
@@ -110,8 +112,12 @@ pub fn run(run: Run) -> Result<i32, String> {
     let id = code::identify(&run.dir)?;
     let game = games::by_id(&id.manifest.game.id).ok_or("a game the program does not know")?;
     let exe = executable(game, &run.dir, run.exe.as_deref())?;
-    let blob = code::native(&run.dir, &id, &exe, &library::code_cache())?;
-    native::load(&blob, 0)?;
+    // In a browser the page has linked the game's code in already.
+    #[cfg(not(target_os = "emscripten"))]
+    native::load(
+        &code::native(&run.dir, &id, &exe, &library::code_cache())?,
+        0,
+    )?;
     let language = install_language(&run.dir, &id.variant);
     let _ = GAME.set(game);
     let _ = LANGUAGE.set(language);

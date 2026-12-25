@@ -14,7 +14,6 @@ rc-media.workspace = true
 rc-discover.workspace = true
 rc-ir.workspace = true
 rc-x86.workspace = true
-rc-emit-native.workspace = true
 rc-emit-wasm.workspace = true
 sha2 = "0.10"
 

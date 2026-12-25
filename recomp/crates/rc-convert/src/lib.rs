@@ -8,7 +8,6 @@
 pub mod install;
 pub mod lift;
 
-pub use rc_emit_native;
 pub use rc_manifest;
 pub use rc_media;
 

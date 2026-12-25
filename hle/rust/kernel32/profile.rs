@@ -14,10 +14,11 @@
 
 use super::file;
 use crate::api::*;
+use rc_runtime::hostfs;
 
 fn read_ini(path: u32) -> Option<Vec<u8>> {
     let (host, is_dir, _) = file::guest_file(cstr(path)?)?;
-    let mut data = (!is_dir).then(|| file::read_file(&host)).flatten()?;
+    let mut data = (!is_dir).then(|| hostfs::read(&host).ok()).flatten()?;
     if let Some(n) = data.iter().position(|&b| b == 0) {
         data.truncate(n);
     }

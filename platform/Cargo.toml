@@ -26,4 +26,18 @@ vendored = [
     "sdl3-sys/build-from-source-static",
     "sdl3-ttf-sys/build-from-source-static",
     "sdl3-mixer-sys/build-from-source-static",
+    # FreeType from SDL_ttf's own sources; no shaping or SVG glyphs.
+    "sdl3-ttf-sys/sdlttf-vendored",
+    "sdl3-ttf-sys/no-sdlttf-harfbuzz",
+    "sdl3-ttf-sys/no-sdlttf-plutosvg",
+    # What the games play: WAVE, MP3 and Ogg Vorbis, decoded by SDL_mixer itself.
+    "sdl3-mixer-sys/no-sdlmixer-mp3-mpg123",
+    "sdl3-mixer-sys/no-sdlmixer-flac",
+    "sdl3-mixer-sys/no-sdlmixer-midi",
+    "sdl3-mixer-sys/no-sdlmixer-opus",
+    "sdl3-mixer-sys/no-sdlmixer-wavpack",
+    "sdl3-mixer-sys/no-sdlmixer-gme",
+    "sdl3-mixer-sys/no-sdlmixer-mod-xmp",
+    "sdl3-mixer-sys/sdlmixer-vorbis-stb",
+    "sdl3-mixer-sys/no-sdlmixer-vorbis-vorbisfile",
 ]

@@ -117,7 +117,7 @@ impl Registry {
     /// One registry file. `install`: the installer's entries, whose strings may hold `{app}`,
     /// the installation directory as the program sees it.
     fn load_file(&mut self, path: &std::path::Path, install: bool) {
-        let Ok(text) = std::fs::read(path) else {
+        let Ok(text) = hostfs::read(path) else {
             return;
         };
         for line in text.split(|&b| b == b'\n') {

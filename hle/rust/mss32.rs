@@ -11,6 +11,7 @@
 use crate::api::*;
 use crate::host;
 use crate::kernel32::file;
+use rc_runtime::hostfs;
 use rc_runtime::{clock, imports, process};
 use std::sync::{Mutex, MutexGuard};
 
@@ -364,7 +365,7 @@ unsafe fn read_with_callbacks(cpu: *mut Cpu, name: &[u8]) -> Option<Vec<u8>> {
 
 /// The whole file `name` of the virtual file system.
 fn read_vfs(name: &[u8]) -> Option<Vec<u8>> {
-    file::read_file(&file::guest_file(name)?.0)
+    hostfs::read(&file::guest_file(name)?.0).ok()
 }
 
 /// Streams that have ended get their callback, once, from the pump.

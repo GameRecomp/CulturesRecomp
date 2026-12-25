@@ -8,7 +8,7 @@ use crate::gdi32;
 use crate::host;
 use crate::kernel32::file;
 use rc_runtime::resource::{find_resource, Key};
-use rc_runtime::{imports, process};
+use rc_runtime::{hostfs, imports, process};
 use std::sync::atomic::Ordering::Relaxed;
 
 // ---- window classes ----
@@ -734,7 +734,7 @@ stdcall! {
         let h = path
             .and_then(file::guest_rel)
             .and_then(|rel| file::find_existing(&rel))
-            .and_then(|(host, ..)| std::fs::read(host).ok())
+            .and_then(|(host, ..)| hostfs::read(&host).ok())
             .and_then(|data| cursor_from_file(&data))
             .unwrap_or(0);
         if h == 0 {

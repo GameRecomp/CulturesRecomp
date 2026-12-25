@@ -329,7 +329,7 @@ fn load_file(game_dir: &[u8], name: &[u8], want_base: u32) -> &'static Loaded {
                 String::from_utf8_lossy(game_dir)
             ))
         });
-    let file = std::fs::read(&path)
+    let file = hostfs::read(&path)
         .unwrap_or_else(|e| fatal(&format!("cannot read {}: {e}", path.display())));
     load_image(name, &file, want_base)
 }

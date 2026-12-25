@@ -4,6 +4,7 @@
 mod code;
 mod games;
 mod library;
+#[cfg(not(target_os = "emscripten"))]
 mod menu;
 mod patches;
 mod shell;
@@ -88,6 +89,7 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
                 .ok_or_else(|| format!("no game '{name}' added (see `cultures list`)"))?
                 .dir
         }
+        #[cfg(not(target_os = "emscripten"))]
         (None, None) if !check => match menu::open()? {
             Some(start) => {
                 exe = start.exe.or(exe);

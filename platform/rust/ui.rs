@@ -418,8 +418,8 @@ pub fn run(dim: bool, mut frame: impl FnMut(&egui::Context) -> bool) -> End {
             if !SDL_RenderPresent(renderer) {
                 eprintln!("{}", error());
             }
-            SDL_Delay(8);
         }
+        wait();
         if done {
             break End::Done;
         }
@@ -433,6 +433,23 @@ pub fn run(dim: bool, mut frame: impl FnMut(&egui::Context) -> bool) -> End {
     }
     frame_coordinates(true);
     end
+}
+
+/// Between two frames of a screen; in a browser the page gets its turn.
+fn wait() {
+    #[cfg(target_os = "emscripten")]
+    {
+        extern "C" {
+            fn rc_web_sleep(ms: u32);
+        }
+        // SAFETY: the player's function (runtime/web/library_rc.js).
+        unsafe { rc_web_sleep(8) }
+    }
+    #[cfg(not(target_os = "emscripten"))]
+    // SAFETY: no requirements.
+    unsafe {
+        SDL_Delay(8)
+    };
 }
 
 /// What the renderer holds, to a BMP file.
