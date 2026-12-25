@@ -2,9 +2,6 @@
 add_library(rc_hle STATIC
     modules.c
     dshow/dshow.c
-    dplay/dplay.c
-    dplay/net.c
-    dplay/dpnet.c
     kernel32/process.c
     kernel32/memory.c
     kernel32/misc.c
@@ -36,6 +33,3 @@ add_library(rc_hle STATIC
 )
 target_include_directories(rc_hle PUBLIC include PRIVATE . "${PROJECT_SOURCE_DIR}/third_party/pl_mpeg")
 target_link_libraries(rc_hle PUBLIC rc_runtime rc_platform)
-if(WIN32)
-    target_link_libraries(rc_hle PRIVATE ws2_32) # dplay: sockets
-endif()

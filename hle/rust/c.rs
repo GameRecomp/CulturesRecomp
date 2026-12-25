@@ -69,6 +69,7 @@ extern "C" {
         is_dir: *mut bool,
         size: *mut u64,
     ) -> bool;
+    pub fn rc_k32_set_event(handle: u32) -> bool;
     pub fn rc_com_register(clsid: *const c_char, create: ComCreate);
 
     // user32

@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT */
 #include "ddraw/ddraw.h"
-#include "dplay/dplay.h"
 #include "dshow/dshow.h"
 #include "gdi32/gdi32.h"
 #include "kernel32/k32.h"
@@ -53,8 +52,6 @@ void rc_hle_ddraw(void)
 }
 
 void rc_hle_dshow(void) { rc_dshow_init(); }
-
-void rc_hle_dplay(void) { rc_dplay_init(); }
 
 void rc_hle_all(void)
 {
