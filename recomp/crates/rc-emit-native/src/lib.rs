@@ -359,6 +359,9 @@ struct Emitter<'a, 'b> {
     helpers: Value,
     regs: [Variable; 8],
     flags: [Variable; 6],
+    /// The MMX registers the function touches, each as the low half of a vector: a variable as
+    /// the other registers are, stored into `c` around calls.
+    mm: [Option<Variable>; 8],
     tmps: HashMap<(u32, W), Variable>,
     blocks: HashMap<u32, ir::Block>,
     funcs: HashMap<u32, FuncRef>,
@@ -391,6 +394,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
         let helpers = b.ins().load(ptr, trusted, c, layout::HELPERS);
         let regs = std::array::from_fn(|_| b.declare_var(types::I32));
         let flags = std::array::from_fn(|_| b.declare_var(types::I8));
+        let used = mmx_registers(f);
+        let mm = std::array::from_fn(|n| used[n].then(|| b.declare_var(types::I64X2)));
         Emitter {
             b,
             f,
@@ -405,6 +410,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             helpers,
             regs,
             flags,
+            mm,
             tmps: HashMap::new(),
             blocks: HashMap::new(),
             funcs: HashMap::new(),
@@ -426,6 +432,14 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 .load(types::I32, t, self.c, layout::R + 4 * i as i32);
             self.b.def_var(self.regs[i], v);
         }
+        for n in 0..8 {
+            if let Some(var) = self.mm[n] {
+                let at = layout::MM + 8 * n as i32;
+                let v = self.b.ins().load(types::I64, t, self.c, at);
+                let v = self.b.ins().scalar_to_vector(types::I64X2, v);
+                self.b.def_var(var, v);
+            }
+        }
         if flags {
             for i in 0..6 {
                 let v = self
@@ -442,6 +456,13 @@ impl<'a, 'b> Emitter<'a, 'b> {
         for i in 0..8 {
             let v = self.b.use_var(self.regs[i]);
             self.b.ins().store(t, v, self.c, layout::R + 4 * i as i32);
+        }
+        for n in 0..8 {
+            if let Some(var) = self.mm[n] {
+                let v = self.b.use_var(var);
+                let v = self.b.ins().extractlane(v, 0);
+                self.b.ins().store(t, v, self.c, layout::MM + 8 * n as i32);
+            }
         }
         if flags {
             for i in 0..6 {
@@ -509,10 +530,45 @@ impl<'a, 'b> Emitter<'a, 'b> {
         self.b.inst_results(call).first().copied()
     }
 
-    /// The 64 bits of an MMX value as the low half of a vector of `t`'s lanes.
-    fn vector(&mut self, v: Value, t: ir::Type) -> Value {
-        let wide = self.b.ins().scalar_to_vector(types::I64X2, v);
-        self.cast(wide, t)
+    fn mm_var(&self, n: u8) -> Variable {
+        self.mm[usize::from(n)].expect("an MMX register the function was found to touch")
+    }
+
+    /// An MMX value as a vector (`I64X2`) with the value as its low half; the high half is
+    /// whatever the last operation left there.
+    fn vexpr(&mut self, e: &E) -> Value {
+        match e {
+            E::Mm(n) => {
+                let var = self.mm_var(*n);
+                self.b.use_var(var)
+            }
+            // 64-bit logic on MMX values stays in the vector registers.
+            E::Bin(op @ (B::And | B::Or | B::Xor), W::B64, a, b)
+                if touches_mmx(a) || touches_mmx(b) =>
+            {
+                let a = self.vexpr(a);
+                let b = self.vexpr(b);
+                match op {
+                    B::And => self.b.ins().band(a, b),
+                    B::Or => self.b.ins().bor(a, b),
+                    _ => self.b.ins().bxor(a, b),
+                }
+            }
+            E::Un(U::Not, W::B64, a) if touches_mmx(a) => {
+                let a = self.vexpr(a);
+                self.b.ins().bnot(a)
+            }
+            E::Mmx(op, a, b) => {
+                let a = self.vexpr(a);
+                let b = self.vexpr(b);
+                let r = self.mmx(*op, a, b);
+                self.cast(r, types::I64X2)
+            }
+            _ => {
+                let v = self.exact(e, W::B64);
+                self.b.ins().scalar_to_vector(types::I64X2, v)
+            }
+        }
     }
 
     fn cast(&mut self, v: Value, t: ir::Type) -> Value {
@@ -545,44 +601,70 @@ impl<'a, 'b> Emitter<'a, 'b> {
             .dfg
             .immediates
             .push(ir::ConstantData::from(mask.as_slice()));
-        let a = self.vector(a, types::I8X16);
-        let b = self.vector(b, types::I8X16);
+        let a = self.cast(a, types::I8X16);
+        let b = self.cast(b, types::I8X16);
         let r = self.b.ins().shuffle(a, b, mask);
-        let r = self.cast(r, types::I64X2);
-        self.b.ins().extractlane(r, u8::from(high))
+        if !high {
+            return r;
+        }
+        // The high half down into the low one.
+        let halves = [8u8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15];
+        let down = self
+            .b
+            .func
+            .dfg
+            .immediates
+            .push(ir::ConstantData::from(halves.as_slice()));
+        self.b.ins().shuffle(r, r, down)
     }
 
-    /// A logical shift of the lanes of `a` by the count `b`: zero from the lane's width on.
-    fn shift(&mut self, a: Value, count: Value, t: ir::Type, left: bool) -> Value {
-        let bits = i64::from(t.lane_bits());
+    /// A logical shift of the lanes (`t`; the whole value for `I64`) by the count in `b`:
+    /// zero from the lane's width on.
+    fn shift(&mut self, a: Value, b: Value, t: ir::Type, left: bool) -> Value {
+        let count = self.low(b);
         let amount = self.b.ins().ireduce(types::I32, count);
-        let v = if t.is_vector() { self.vector(a, t) } else { a };
-        let r = if left {
-            self.b.ins().ishl(v, amount)
-        } else {
-            self.b.ins().ushr(v, amount)
-        };
-        let r = if t.is_vector() { self.low(r) } else { r };
-        let limit = self.b.ins().iconst(types::I64, bits);
+        let limit = self.b.ins().iconst(types::I64, i64::from(t.lane_bits()));
         let over = self
             .b
             .ins()
             .icmp(IntCC::UnsignedGreaterThanOrEqual, count, limit);
         let zero = self.b.ins().iconst(types::I64, 0);
-        self.b.ins().select(over, zero, r)
+        if t.is_vector() {
+            let v = self.cast(a, t);
+            let r = if left {
+                self.b.ins().ishl(v, amount)
+            } else {
+                self.b.ins().ushr(v, amount)
+            };
+            // Kept or cleared as a whole, without leaving the vector register.
+            let ones = self.b.ins().iconst(types::I64, -1);
+            let keep = self.b.ins().select(over, zero, ones);
+            let keep = self.b.ins().scalar_to_vector(types::I64X2, keep);
+            let keep = self.cast(keep, t);
+            self.b.ins().band(r, keep)
+        } else {
+            let v = self.low(a);
+            let r = if left {
+                self.b.ins().ishl(v, amount)
+            } else {
+                self.b.ins().ushr(v, amount)
+            };
+            let r = self.b.ins().select(over, zero, r);
+            self.b.ins().scalar_to_vector(types::I64X2, r)
+        }
     }
 
     /// An arithmetic shift: a count at or past the width fills the lanes with their sign.
-    fn shift_signed(&mut self, a: Value, count: Value, t: ir::Type) -> Value {
+    fn shift_signed(&mut self, a: Value, b: Value, t: ir::Type) -> Value {
+        let count = self.low(b);
         let most = self
             .b
             .ins()
             .iconst(types::I64, i64::from(t.lane_bits()) - 1);
         let count = self.b.ins().umin(count, most);
         let amount = self.b.ins().ireduce(types::I32, count);
-        let v = self.vector(a, t);
-        let r = self.b.ins().sshr(v, amount);
-        self.low(r)
+        let v = self.cast(a, t);
+        self.b.ins().sshr(v, amount)
     }
 
     /// One MMX operation, as vector instructions on the low halves of 128-bit registers.
@@ -606,8 +688,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
             M::Psrad => return self.shift_signed(a, b, D),
             M::Packsswb | M::Packssdw | M::Packuswb => {
                 // Both values in one vector: its narrowed lanes are `a`'s, then `b`'s.
-                let both = self.b.ins().scalar_to_vector(types::I64X2, a);
-                let both = self.b.ins().insertlane(both, b, 1);
+                let b = self.low(b);
+                let both = self.b.ins().insertlane(a, b, 1);
                 let from = if op == M::Packssdw { D } else { W };
                 let v = self.cast(both, from);
                 let r = if op == M::Packuswb {
@@ -615,7 +697,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 } else {
                     self.b.ins().snarrow(v, v)
                 };
-                return self.low(r);
+                return r;
             }
             _ => {}
         }
@@ -631,8 +713,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
             M::Paddd | M::Psubd | M::Pcmpeqd | M::Pcmpgtd => D,
             _ => W,
         };
-        let x = self.vector(a, lanes);
-        let y = self.vector(b, lanes);
+        let x = self.cast(a, lanes);
+        let y = self.cast(b, lanes);
         let r = match op {
             M::Paddb | M::Paddw | M::Paddd => self.b.ins().iadd(x, y),
             M::Paddsb | M::Paddsw => self.b.ins().sadd_sat(x, y),
@@ -655,7 +737,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             M::Pcmpeqb | M::Pcmpeqw | M::Pcmpeqd => self.b.ins().icmp(IntCC::Equal, x, y),
             _ => self.b.ins().icmp(IntCC::SignedGreaterThan, x, y),
         };
-        self.low(r)
+        r
     }
 
     fn c32(&mut self, v: u32) -> Value {
@@ -758,16 +840,9 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.use_var(var)
             }
             E::Reg(r) => self.reg(*r),
-            E::Mm(n) => self.b.ins().load(
-                types::I64,
-                MemFlagsData::trusted(),
-                self.c,
-                layout::MM + 8 * i32::from(*n),
-            ),
-            E::Mmx(op, a, b) => {
-                let a = self.exact(a, W::B64);
-                let b = self.exact(b, W::B64);
-                self.mmx(*op, a, b)
+            E::Mm(_) | E::Mmx(..) => {
+                let v = self.vexpr(e);
+                self.low(v)
             }
             E::Flag(Flag::Df) => {
                 self.b
@@ -960,13 +1035,9 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.def_var(var, v);
             }
             S::SetMm(n, e) => {
-                let v = self.exact(e, W::B64);
-                self.b.ins().store(
-                    MemFlagsData::trusted(),
-                    v,
-                    self.c,
-                    layout::MM + 8 * i32::from(*n),
-                );
+                let v = self.vexpr(e);
+                let var = self.mm_var(*n);
+                self.b.def_var(var, v);
             }
             S::SetReg(r, e) => {
                 let var = self.regs[usize::from(r.n)];
@@ -1224,5 +1295,63 @@ impl<'a, 'b> Emitter<'a, 'b> {
         } else {
             self.transfer(next, from);
         }
+    }
+}
+
+/// Which MMX registers `f` reads or writes.
+fn mmx_registers(f: &Function) -> [bool; 8] {
+    fn expr(e: &E, used: &mut [bool; 8]) {
+        match e {
+            E::Mm(n) => used[usize::from(*n)] = true,
+            E::Mmx(_, a, b) | E::Bin(_, _, a, b) => {
+                expr(a, used);
+                expr(b, used);
+            }
+            E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) | E::Load(_, a) => {
+                expr(a, used)
+            }
+            E::Select(_, c, a, b) => {
+                expr(c, used);
+                expr(a, used);
+                expr(b, used);
+            }
+            _ => {}
+        }
+    }
+    fn stmts(list: &[S], used: &mut [bool; 8]) {
+        for s in list {
+            match s {
+                S::SetMm(n, e) => {
+                    used[usize::from(*n)] = true;
+                    expr(e, used);
+                }
+                S::Let(_, e) | S::SetReg(_, e) | S::SetFlag(_, e) | S::BreakIf(e) => expr(e, used),
+                S::Store(a, v) => {
+                    expr(a, used);
+                    expr(v, used);
+                }
+                S::If(c, body) => {
+                    expr(c, used);
+                    stmts(body, used);
+                }
+                S::Loop(body) => stmts(body, used),
+                _ => {}
+            }
+        }
+    }
+    let mut used = [false; 8];
+    for insn in &f.insns {
+        stmts(&insn.stmts, &mut used);
+    }
+    used
+}
+
+/// Whether an expression's value comes out of the MMX unit (and so is in a vector register).
+fn touches_mmx(e: &E) -> bool {
+    match e {
+        E::Mm(_) | E::Mmx(..) => true,
+        E::Bin(_, _, a, b) => touches_mmx(a) || touches_mmx(b),
+        E::Un(_, _, a) => touches_mmx(a),
+        _ => false,
     }
 }
