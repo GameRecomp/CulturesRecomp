@@ -41,20 +41,29 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   events; sticks not tried on a device)
 - [x] Touch: long press right click, two-finger scroll, pinch zoom, on-screen keyboard from the menu
   (tested with synthetic events; not tried on a touch screen)
-- [ ] Targets: Linux/Windows x86-64 and ARM64, macOS, Android, iOS, Switch (open: translated code where no
-      program may make code executable)
-  - So far: `cargo check --features rc-platform/no-link` passes for Windows (x86-64, ARM64), macOS,
-    Android and iOS; nothing but Linux and the browser has been built or run. Next: a Windows build with
-    llvm-mingw run under Wine, then the Android package (gone with the C build, not yet restored).
+- [x] Targets (reference pictures of all five games, `tools/refrun`):
+  - Linux x86-64: pixel-identical. Also built on a fresh Ubuntu 22.04 with vendored SDL3, as the release job does.
+  - Windows x86-64 (llvm-mingw build, run under Wine): pixel-identical. The release builds with MSVC: not run.
+  - Linux ARM64 (cross-built, run under qemu): pixel-identical, but for 8th Wonder's and the Saga's animated menus,
+    which come out a cycle apart, exactly as in a slow x86-64 debug build.
+  - Windows ARM64, macOS: the code type-checks (`--features rc-platform/no-link`); built by CI only, never run.
+  - Android: `SDL_main`, adding from the file dialog and `tools/build-android` are written; the code
+    type-checks. **Never built or run**: no Android SDK here (installing it means accepting Google's licences).
+  - iOS and Switch: left out. iOS allows no executable memory for code translated on the device; it would need
+    translation ahead of time into the app. Neither can be built or tried here.
 - [x] Web in Rust: the page and its worker (`rc-web`) add a game from its installer or zip and lift it in
   the browser; the player is `cultures` built with Emscripten (`tools/build-web`). Seen in Firefox 158:
   adding, playing the start of Cultures 1 and Northland, the settings menu. Not tried: the Saga zip,
   saving across visits, sound, touch.
-- [ ] CI, Pages, releases, changelog, version 1.0
-- [ ] Docs: README, DEVELOPMENT, ARCHITECTURE, CLAUDE.md, ORIGINAL-BUGS
+- [x] CI, Pages, releases, changelog, version 1.0: `ci.yml`, `release.yml`, `pages.yml`, `CHANGELOG.md`.
+  **The workflows have never run** (nothing is pushed).
+- [x] Docs: README, DEVELOPMENT, ARCHITECTURE, WORKFLOWS, CONTRIBUTING, CLAUDE.md, ORIGINAL-BUGS
 
 ## Observations
 
 - The reference pictures are not perfectly repeatable where sound is involved: one run in several differed at the
   Saga's frame 1200 and matched when repeated. Suspected (not shown): DirectSound's play position follows the
   host's real audio queue, on the virtual clock too.
+- The same way a slow run (a debug build, emulation, a busy machine) shows the animated menus of 8th Wonder and the
+  Saga at another point of their cycle: the pictures are those of the baseline, at other frame numbers.
+- Wine in a container needs a UTF-8 locale (`LANG=C.UTF-8`), else the Saga's `08_Österreich.c2m` is not found.

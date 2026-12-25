@@ -1,0 +1,29 @@
+# Changelog
+
+## 1.0.0 (not yet released)
+
+The five games (Cultures, Cultures 2, Northland, 8th Wonder of the World, the Saga), recompiled and played from
+your own copy. Nothing of the games is included or downloaded.
+
+### One program
+
+- `cultures`: a start screen with all five games. Add a game from its GOG installer, a zip or an installed folder;
+  its code is translated on the first start.
+- The same in the browser: the game is added and translated on your machine; nothing is uploaded.
+- Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,
+  scaling filter, frame limit, mouse pointer, gamepad, touch gestures.
+- Gamepad and touch control.
+- Written in Rust on SDL3. No C compiler is needed to play.
+
+### Shown to work, and not yet
+
+Shown in scripted runs on Linux and, for the start of Cultures 1 and Northland, in Firefox:
+
+- Intros, menus and first missions of all five games; the map editors of Northland, 8th Wonder and the Saga.
+
+Not yet tried:
+
+- No mission has been played to its end by hand. Game speed has not been measured against the original.
+- Sound and music by ear; a match between two players since the rewrite; saved games in the browser.
+- Windows, macOS and ARM64 builds have not been run by hand; Android has not been run at all.
+- Network games only work between copies of this project, not with the original Windows games.

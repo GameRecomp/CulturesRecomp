@@ -28,6 +28,8 @@ resvg = { version = "0.50", default-features = false }
 [features]
 # SDL3 built from its sources and linked statically.
 vendored = ["rc-platform/vendored"]
+# And as shared libraries (the Android app).
+vendored-shared = ["rc-platform/vendored-shared"]
 
 # Unsafe code: the guest CPU and memory the patches work on, and the start of the program.
 [lints.rust]

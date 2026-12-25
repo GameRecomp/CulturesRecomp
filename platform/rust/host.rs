@@ -4,7 +4,7 @@
 use crate::video::error;
 use sdl3_sys::everything::*;
 use std::ffi::{CStr, CString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn path(p: *const std::ffi::c_char) -> Option<PathBuf> {
     // SAFETY: a string of SDL's, or null.
@@ -28,6 +28,41 @@ pub fn user_dir(org: &str, app: &str) -> Option<PathBuf> {
         SDL_free(p.cast());
         out
     }
+}
+
+/// A file the program can open for what a file dialog gave. Android's gives a `content://`
+/// address, which only SDL reads: its bytes are copied to `copy`.
+pub fn local_file(chosen: &Path, copy: &Path) -> Result<PathBuf, String> {
+    let Some(address) = chosen.to_str().filter(|s| s.starts_with("content://")) else {
+        return Ok(chosen.to_path_buf());
+    };
+    let failed = |what: &dyn std::fmt::Display| format!("cannot read the chosen file: {what}");
+    let address = CString::new(address).map_err(|e| failed(&e))?;
+    let mut to = std::fs::File::create(copy).map_err(|e| failed(&e))?;
+    let mut block = vec![0u8; 1 << 20];
+    // SAFETY: a stream SDL opens, read into the block and closed here.
+    unsafe {
+        let from = SDL_IOFromFile(address.as_ptr(), c"rb".as_ptr());
+        if from.is_null() {
+            return Err(failed(&crate::video::error()));
+        }
+        loop {
+            let n = SDL_ReadIO(from, block.as_mut_ptr().cast(), block.len());
+            if n == 0 {
+                break;
+            }
+            if let Err(e) = std::io::Write::write_all(&mut to, &block[..n]) {
+                SDL_CloseIO(from);
+                return Err(failed(&e));
+            }
+        }
+        let status = SDL_GetIOStatus(from);
+        SDL_CloseIO(from);
+        if status != SDL_IO_STATUS_EOF {
+            return Err(failed(&crate::video::error()));
+        }
+    }
+    Ok(copy.to_path_buf())
 }
 
 /// Show an error to the user in a message box.

@@ -28,8 +28,6 @@ git config core.hooksPath tools/hooks    # once per clone: audit before each com
 
 ## Style
 
-- C: C11, `.clang-format` (LLVM base, 4 spaces, 100 columns). No compiler extensions in runtime code,
-  except behind `#ifdef`. Public symbols are prefixed `rc_`. HLE entry points are named `hle_<dll>_<Function>`.
 - Rust: stable toolchain, `cargo fmt`, `cargo clippy -D warnings`.
 - Docs: English, short sentences, facts with sources. Open questions are marked **(open)** in
   [docs/RESEARCH.md](docs/RESEARCH.md).

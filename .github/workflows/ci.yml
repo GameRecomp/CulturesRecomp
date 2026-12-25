@@ -30,12 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: what SDL3 needs to be built
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libasound2-dev libpulse-dev libpipewire-0.3-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
-            libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
-            libgles2-mesa-dev libdbus-1-dev libudev-dev
+        run: tools/ci-linux-deps
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --features cultures/vendored -- -D warnings
       - run: cargo test --features cultures/vendored

@@ -227,7 +227,7 @@ Bink's; CD audio (`winmm` MCI) plays `MUSIC/TrackNN.ogg` through SDL3_mixer.
 - [ ] All three variants: GOG EN and DE and Gold DE start; Gold offers both campaigns and the add-on's first mission
       ("Der Aufbruch") starts. Open: when `Intro2`/`Extro2` play (neither the campaign start nor the Intro menu)
 - [ ] Packaging per platform. The user points the build at their install; nothing is bundled
-- [ ] Release notes with the known issues: draft in `docs/RELEASE-NOTES.md`, final once the items above are done
+- [x] Release notes with the known issues: `CHANGELOG.md`
 
 ### M10 – Cultures 2
 
@@ -423,3 +423,4 @@ Bink's; CD audio (`winmm` MCI) plays `MUSIC/TrackNN.ogg` through SDL3_mixer.
 | 2026-11-19 | M2 closes at TropicoRecomp's bar, not only at ≥ 99 %: no unknown byte in any lifted C1 binary, and every `no-return?` candidate settled by a hint. A function checked to return gets a `returns` hint, so the report only shows unchecked candidates. |
 | 2026-11-19 | Discovery accepts a heuristic candidate (pointer constant, vtable slot, gap) only after trial decoding in a transaction that rolls back on implausible instructions or overlaps. Calls that fall into another function are reported as `no-return?` candidates and become `no_return` hints only after a manual check, because MSVC's x87 math routines have second entries right after returning calls. |
 | 2026-11-18 | *Cultures – Die Saga* (German retail, supplied as a zip of an installed copy) is a separate game `saga` on the C2 engine, because its executables, data archive and content differ from Northland and 8th Wonder. Both single-player builds (`Game.exe` 2003, `GameSaga.exe` 2005) are pinned. |
+| 2026-12-25 | Rewrite in Rust (`RUST-PORT.md`): one program, Cranelift and WebAssembly only (no C output, no CMake builds, no shell templates or per-game packages), SDL3 kept (no wgpu). Version 1.0.0. iOS and Switch are left out: iOS allows no translated code made on the device, and neither can be built or tried here. Sections of this plan that speak of C, CMake, shells and packages describe the state before. |

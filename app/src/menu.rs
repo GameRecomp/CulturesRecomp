@@ -39,10 +39,14 @@ fn add(source: PathBuf) -> Adding {
         adding.result.clone(),
     );
     std::thread::spawn(move || {
-        let r = library::add(&source, &mut |d, t| {
-            done.store(d, Relaxed);
-            total.store(t, Relaxed);
+        let copy = library::home().join("incoming");
+        let r = host::local_file(&source, &copy).and_then(|file| {
+            library::add(&file, &mut |d, t| {
+                done.store(d, Relaxed);
+                total.store(t, Relaxed);
+            })
         });
+        let _ = std::fs::remove_file(&copy);
         *result
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r.map(|e| e.name));
@@ -289,9 +293,11 @@ fn add_card(ui: &mut egui::Ui, state: &mut State) {
         {
             host::open_dialog(false);
         }
-        if ui
-            .button(tr("Installed folder …", "Installierter Ordner …"))
-            .clicked()
+        // Android's dialog gives no folder a program could read.
+        if !cfg!(target_os = "android")
+            && ui
+                .button(tr("Installed folder …", "Installierter Ordner …"))
+                .clicked()
         {
             host::open_dialog(true);
         }

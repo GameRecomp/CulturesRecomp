@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the Android app: the program as libmain.so with SDL3, SDL3_ttf and SDL3_mixer for
+# arm64-v8a and x86_64, SDL's Java activity with ours (android/), as an APK. The games are added
+# on the device, from their installers.
+#
+#   tools/build-android OUT.apk
+#
+# Needs the Android SDK (ANDROID_HOME: a platform and build-tools) and NDK (ANDROID_NDK_HOME),
+# a JDK, cargo-ndk, the Rust targets aarch64-linux-android and x86_64-linux-android, cmake,
+# ninja, zip and rsvg-convert. Signed with ANDROID_KEYSTORE (alias `cultures`, password in
+# ANDROID_KEYSTORE_PASSWORD), else with a key made for this build: such an APK cannot be
+# installed over one signed with another key.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+out=${1:?output apk}
+sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
+ndk=${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK}
+api=24
+work=$PWD/build/android
+platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)
+tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+rm -rf "$work"
+mkdir -p "$work/apk/lib" "$work/classes" "$work/dex" "$work/res/drawable"
+
+# SDL3 and its libraries shared, as SDL's activity loads them.
+declare -A triples=([arm64-v8a]=aarch64-linux-android [x86_64]=x86_64-linux-android)
+for abi in "${!triples[@]}"; do
+    target=target/android-$abi
+    CMAKE_GENERATOR=Ninja cargo ndk --target "$abi" --platform "$api" rustc --profile dist \
+        --target-dir "$target" -p cultures --features vendored-shared --lib --crate-type cdylib
+    built=$target/${triples[$abi]}/dist
+    mkdir -p "$work/apk/lib/$abi"
+    cp "$built/libcultures.so" "$work/apk/lib/$abi/libmain.so"
+    for lib in SDL3 SDL3_ttf SDL3_mixer; do
+        so=$(find "$built/build" -path "*/out/lib/lib$lib.so" | head -1)
+        [ -n "$so" ] || { echo "build-android: no lib$lib.so for $abi" >&2; exit 1; }
+        cp -L "$so" "$work/apk/lib/$abi/"
+    done
+done
+
+# SDL's Java sources are those of the SDL the program is built with.
+java=$(cargo metadata --format-version 1 \
+    | python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "sdl3-src"))')
+javac --release 11 -nowarn -encoding UTF-8 -classpath "$platform/android.jar" -d "$work/classes" \
+    $(find "$java/SDL/android-project/app/src/main/java" android/java -name '*.java')
+"$tools/d8" --release --min-api "$api" --lib "$platform/android.jar" --output "$work/dex" \
+    $(find "$work/classes" -name '*.class')
+
+# The version as Android shows it, and as the number it compares on updating (1.2.3: 10203).
+version=$(cargo metadata --no-deps --format-version 1 \
+    | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "cultures"))')
+IFS=. read -r major minor patch <<< "$version"
+code=$((major * 10000 + minor * 100 + patch))
+sed -e "s/android:versionCode=\"1\"/android:versionCode=\"$code\"/" \
+    -e "s/android:versionName=\"1\.0\"/android:versionName=\"$version\"/" \
+    android/AndroidManifest.xml > "$work/AndroidManifest.xml"
+rsvg-convert -w 192 -h 192 tools/icons/cultures1.svg -o "$work/res/drawable/icon.png"
+"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
+"$tools/aapt2" link -o "$work/base.apk" -I "$platform/android.jar" --manifest "$work/AndroidManifest.xml" \
+    --min-sdk-version "$api" --target-sdk-version 34 "$work/res.zip"
+(cd "$work/dex" && zip -q -0 "$work/base.apk" classes.dex)
+(cd "$work/apk" && zip -q -r "$work/base.apk" lib)
+"$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
+
+key=${ANDROID_KEYSTORE:-$work/key.jks}
+export ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD:-cultures-build}
+if [ ! -f "$key" ]; then
+    keytool -genkeypair -keystore "$key" -alias cultures -keyalg RSA -keysize 2048 -validity 10000 \
+        -dname CN=Cultures -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEYSTORE_PASSWORD
+fi
+mkdir -p "$(dirname "$out")"
+"$tools/apksigner" sign --ks "$key" --ks-key-alias cultures --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+    --out "$out" "$work/aligned.apk"
+echo "build-android: $out ($(du -h "$out" | cut -f1))"

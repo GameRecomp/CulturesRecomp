@@ -279,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "cultures"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rc-convert",
  "rc-emit-native",
@@ -746,7 +746,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rc-cli"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rc-convert",
  "rc-discover",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "rc-convert"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rc-discover",
  "rc-emit-wasm",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "rc-difftest"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "iced-x86",
  "rc-discover",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "rc-discover"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "iced-x86",
  "rc-pe",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-native"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-wasm"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rc-ir",
  "wasm-encoder",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "rc-hle"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rc-mpeg",
  "rc-platform",
@@ -823,11 +823,11 @@ dependencies = [
 
 [[package]]
 name = "rc-ir"
-version = "0.0.1"
+version = "1.0.0"
 
 [[package]]
 name = "rc-manifest"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "sha2",
@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "rc-media"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -845,15 +845,15 @@ dependencies = [
 
 [[package]]
 name = "rc-mpeg"
-version = "0.0.1"
+version = "1.0.0"
 
 [[package]]
 name = "rc-pe"
-version = "0.0.1"
+version = "1.0.0"
 
 [[package]]
 name = "rc-platform"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "egui",
  "sdl3-mixer-sys",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "rc-runtime"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "libc",
  "libm",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "rc-web"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "js-sys",
  "rc-convert",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "rc-x86"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "iced-x86",
  "rc-discover",
