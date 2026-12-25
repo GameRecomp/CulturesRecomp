@@ -1,17 +1,27 @@
 /* SPDX-License-Identifier: MIT */
 :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; }
-body { margin: 0; background: #121820; color: #e4e4e4; }
+body { margin: 0; min-height: 100vh; background: linear-gradient(#1c2c42, #0a0e15) fixed; color: #e8ecf2; }
 [hidden] { display: none !important; }
-main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; }
-ul { list-style: none; padding: 0; }
-li { display: flex; gap: .75rem; align-items: center; padding: .6rem .8rem; margin-bottom: .5rem; border: 1px solid #334; border-radius: .4rem; }
-li strong { flex: 1; }
-li small { opacity: .7; }
-button, .button { font: inherit; color: inherit; background: #243246; border: 1px solid #456; border-radius: .4rem; padding: .4rem .9rem; cursor: pointer; }
+main { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem; text-align: center; }
+h1 { margin: 0; color: #e8a858; letter-spacing: .08em; font-size: 2.4rem; }
+#intro { margin-top: .25rem; color: #8c9cb2; }
+#games { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 17rem)); justify-content: center; }
+#games li { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.1rem .8rem; background: #1d2838; border: 1px solid #364862; border-radius: .9rem; transition: transform .12s, border-color .12s, background .12s; }
+#games li:hover { background: #253449; border-color: #e8a858; transform: translateY(-2px); }
+#games img { width: 7rem; height: 7rem; }
+#games li.missing img { filter: grayscale(.6) brightness(.45); }
+#games small { color: #8c9cb2; }
+#games div { display: flex; gap: .4rem; }
+button, .button { font: inherit; color: inherit; background: #2d3c53; border: 1px solid #456; border-radius: .5rem; padding: .4rem .9rem; cursor: pointer; }
+button:hover, .button:hover { background: #3e5270; }
+button.play { background: #c47a2c; border-color: #e8a858; color: #fff; font-weight: 600; min-width: 9rem; }
+button.play:hover { background: #d88c3a; }
+button.remove { color: #8c9cb2; background: transparent; border-color: transparent; }
+.button.add { display: inline-block; margin-top: .5rem; }
 .button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-progress { width: 100%; }
+progress { width: min(100%, 30rem); accent-color: #e8a858; }
 .error { color: #ff9a9a; white-space: pre-wrap; }
-.hint, footer { opacity: .6; font-size: .85rem; }
+.hint, footer { color: #8c9cb2; font-size: .85rem; }
 footer { margin-top: 3rem; }
 #player { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
 #canvas { outline: none; touch-action: none; image-rendering: pixelated; }

@@ -8,6 +8,14 @@ pub struct Game {
     pub executables: &'static [&'static str],
     /// Sets up the game's patches.
     pub patches: fn(),
+    /// 256 x 256 pixels, straight-alpha RGBA.
+    pub icon: &'static [u8],
+}
+
+macro_rules! icon {
+    ($id:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $id, ".rgba"))
+    };
 }
 
 pub const GAMES: [Game; 5] = [
@@ -16,30 +24,35 @@ pub const GAMES: [Game; 5] = [
         title: "Cultures: Discovery of Vinland",
         executables: &["Cultures.exe"],
         patches: crate::patches::cultures1,
+        icon: icon!("cultures1"),
     },
     Game {
         id: "cultures2",
         title: "Cultures 2: The Gates of Asgard",
         executables: &["Cultures2.exe"],
         patches: crate::patches::c2engine,
+        icon: icon!("cultures2"),
     },
     Game {
         id: "northland",
         title: "Cultures: Northland",
         executables: &["Game.exe"],
         patches: crate::patches::c2engine,
+        icon: icon!("northland"),
     },
     Game {
         id: "eighthwonder",
         title: "Cultures: 8th Wonder of the World",
         executables: &["Game.exe"],
         patches: crate::patches::c2engine,
+        icon: icon!("eighthwonder"),
     },
     Game {
         id: "saga",
         title: "Cultures: Die Saga",
         executables: &["GameSaga.exe", "Game.exe"],
         patches: crate::patches::c2engine,
+        icon: icon!("saga"),
     },
 ];
 

@@ -80,6 +80,7 @@ unsafe extern "C" fn setup() {
     }
     let suffix = SUFFIX.get().map_or("", String::as_str);
     rc_platform::title_suffix(suffix);
+    rc_platform::window_icon(game.icon, 256);
     eprintln!("title: {}{suffix}", game.title);
     rc_hle::rc_hle_all();
     (game.patches)();

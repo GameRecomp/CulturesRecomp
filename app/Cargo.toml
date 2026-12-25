@@ -21,6 +21,10 @@ rc-pe.workspace = true
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]
 rc-emit-native.workspace = true
 
+# The games' icons (tools/icons), drawn into pixels at build time.
+[build-dependencies]
+resvg = { version = "0.50", default-features = false }
+
 [features]
 # SDL3 built from its sources and linked statically.
 vendored = ["rc-platform/vendored"]

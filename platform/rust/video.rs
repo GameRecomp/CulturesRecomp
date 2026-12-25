@@ -30,6 +30,8 @@ pub(crate) struct Video {
     title: String,
     suffix: String,
     cursor: Cursor,
+    /// RGBA pixels of a square icon, for the window once there is one.
+    icon: Option<(&'static [u8], i32)>,
     last: Vec<u32>,
     last_size: (i32, i32),
     area_override: (i32, i32),
@@ -46,6 +48,7 @@ pub(crate) fn video() -> &'static mut Video {
         display: Display::default(),
         title: "recomp".into(),
         suffix: String::new(),
+        icon: None,
         cursor: Cursor {
             pixels: Vec::new(),
             size: (0, 0),
@@ -332,6 +335,36 @@ pub fn title(title: &str) {
     video().update_title();
 }
 
+/// The window's icon: `size` x `size` straight-alpha RGBA pixels.
+pub fn window_icon(rgba: &'static [u8], size: i32) {
+    video().icon = Some((rgba, size));
+    apply_icon();
+}
+
+fn apply_icon() {
+    let v = video();
+    let Some((rgba, size)) = v.icon else {
+        return;
+    };
+    if v.window.is_null() || rgba.len() < (size * size * 4) as usize {
+        return;
+    }
+    // SAFETY: a surface on these pixels, which SDL copies from and does not write to.
+    unsafe {
+        let s = SDL_CreateSurfaceFrom(
+            size,
+            size,
+            SDL_PIXELFORMAT_ABGR8888,
+            rgba.as_ptr().cast_mut().cast(),
+            size * 4,
+        );
+        if !s.is_null() {
+            SDL_SetWindowIcon(v.window, s);
+            SDL_DestroySurface(s);
+        }
+    }
+}
+
 /// Create the window, or change the size of the game's frame.
 pub fn window(width: i32, height: i32) -> bool {
     if width <= 0 || height <= 0 {
@@ -382,7 +415,8 @@ pub fn window(width: i32, height: i32) -> bool {
                 SDL_SetWindowFullscreen(v.window, true);
             }
         }
-        return v.make_texture();
+        apply_icon();
+        return video().make_texture();
     }
     if !resized {
         return true;

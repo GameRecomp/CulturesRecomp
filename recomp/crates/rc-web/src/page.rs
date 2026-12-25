@@ -140,42 +140,95 @@ fn add(file: JsValue) {
     });
 }
 
-/// The list of games.
+/// The five games: id and the title below the series' name.
+const GAMES: [(&str, &str); 5] = [
+    ("cultures1", "Discovery of Vinland"),
+    ("cultures2", "Cultures 2: The Gates of Asgard"),
+    ("northland", "Northland"),
+    ("eighthwonder", "8th Wonder of the World"),
+    ("saga", "Die Saga"),
+];
+
+/// A variant's language: its ending ("gog-de").
+fn language(variant: &str) -> &str {
+    match variant.rsplit('-').next() {
+        Some("en") => "English",
+        Some("de") => "Deutsch",
+        Some("es") => "Español",
+        Some("fr") => "Français",
+        Some("it") => "Italiano",
+        Some("pl") => "Polski",
+        _ => variant,
+    }
+}
+
+fn start(info: Info) {
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(e) = play(info).await {
+            status("", 0.0, 1.0);
+            failed(&js::message(&e));
+        }
+    });
+}
+
+fn remove(key: String) {
+    let question = tr(
+        "Remove this game from the browser? Saved games stay.",
+        "Dieses Spiel aus dem Browser entfernen? Spielstände bleiben erhalten.",
+    );
+    let yes = js::call(&js_sys::global(), "confirm", &[question.into()]);
+    if !busy() && yes.is_ok_and(|y| y.is_truthy()) {
+        wasm_bindgen_futures::spawn_local(async move {
+            let done = store::remove(&key).await;
+            if let Err(e) = done.and(games().await) {
+                failed(&js::message(&e));
+            }
+        });
+    }
+}
+
+fn class(element: &JsValue, name: &str) {
+    js::set(element, "className", name);
+}
+
+/// A card for each game: its icon, and to play or add it.
 async fn games() -> Result<()> {
+    let stored = store::list().await?;
     let list = element("games");
     js::set(&list, "textContent", "");
-    let games = store::list().await?;
-    show("empty", games.is_empty());
-    for g in games {
-        let row = append(&list, "li", "")?;
-        append(&row, "strong", &g.title)?;
-        append(&row, "small", &g.variant)?;
-        let info = g.clone();
-        button(&row, tr("Play", "Spielen"), move || {
-            let info = info.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                if let Err(e) = play(info).await {
-                    failed(&js::message(&e));
-                }
-            });
-        })?;
-        let key = g.key.clone();
-        button(&row, tr("Remove", "Entfernen"), move || {
-            let question = tr(
-                "Remove this game from the browser? Saved games stay.",
-                "Dieses Spiel aus dem Browser entfernen? Spielstände bleiben erhalten.",
-            );
-            let yes = js::call(&js_sys::global(), "confirm", &[question.into()]);
-            if !busy() && yes.is_ok_and(|y| y.is_truthy()) {
-                let key = key.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    let done = store::remove(&key).await;
-                    if let Err(e) = done.and(self::games().await) {
-                        failed(&js::message(&e));
-                    }
-                });
-            }
-        })?;
+    for (id, title) in GAMES {
+        let installs: Vec<&Info> = stored.iter().filter(|g| g.id == id).collect();
+        let card = append(&list, "li", "")?;
+        if installs.is_empty() {
+            class(&card, "missing");
+        }
+        let icon = append(&card, "img", "")?;
+        js::set(&icon, "src", format!("{id}.svg"));
+        js::set(&icon, "alt", "");
+        append(&card, "strong", title)?;
+        if installs.is_empty() {
+            append(
+                &card,
+                "small",
+                tr("Not added yet", "Noch nicht hinzugefügt"),
+            )?;
+            let pick = || {
+                let _ = js::call(&element("file"), "click", &[]);
+            };
+            button(&card, tr("Add …", "Hinzufügen …"), pick)?;
+        }
+        // One row per language.
+        for g in installs {
+            let row = append(&card, "div", "")?;
+            let info = g.clone();
+            let label = format!("▶ {}", language(&g.variant));
+            let play = button(&row, &label, move || start(info.clone()))?;
+            class(&play, "play");
+            let key = g.key.clone();
+            let gone = button(&row, "✕", move || remove(key.clone()))?;
+            class(&gone, "remove");
+            js::set(&gone, "title", tr("Remove", "Entfernen"));
+        }
     }
     Ok(())
 }
@@ -369,9 +422,9 @@ fn setup() -> Result<()> {
             "Die Cultures-Spiele im Browser, aus deiner eigenen Kopie. Nichts wird hochgeladen.",
         ),
         (
-            "empty",
-            "No game yet. Add the GOG installer of a game you own, or the zip of an installed Saga.",
-            "Noch kein Spiel. Füge den GOG-Installer eines eigenen Spiels hinzu oder das Zip einer installierten Saga.",
+            "add-hint",
+            "The GOG installer of a game you own, or the zip of an installed Saga. Or drop it here.",
+            "Der GOG-Installer eines eigenen Spiels oder das Zip einer installierten Saga. Oder einfach hierher ziehen.",
         ),
         (
             "add-label",

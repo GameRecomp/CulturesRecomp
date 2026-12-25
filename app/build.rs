@@ -1,9 +1,49 @@
 // SPDX-License-Identifier: MIT
 //! The revision the program was built from, for the window's title.
 
+use std::path::PathBuf;
 use std::process::Command;
 
+use resvg::{tiny_skia, usvg};
+
+/// The side of an icon in pixels (src/games.rs).
+const ICON: u32 = 256;
+
+/// The icons as straight-alpha RGBA, for the start menu and the window.
+fn icons() {
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
+    for id in [
+        "cultures1",
+        "cultures2",
+        "northland",
+        "eighthwonder",
+        "saga",
+    ] {
+        let source = format!("../tools/icons/{id}.svg");
+        println!("cargo:rerun-if-changed={source}");
+        let svg = std::fs::read(&source).expect(&source);
+        let tree = usvg::Tree::from_data(&svg, &usvg::Options::default()).expect(&source);
+        let mut pixmap = tiny_skia::Pixmap::new(ICON, ICON).expect("an icon");
+        let scale = ICON as f32 / tree.size().width();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        let rgba: Vec<u8> = pixmap
+            .pixels()
+            .iter()
+            .flat_map(|p| {
+                let c = p.demultiply();
+                [c.red(), c.green(), c.blue(), c.alpha()]
+            })
+            .collect();
+        std::fs::write(out.join(format!("{id}.rgba")), rgba).expect("the icon's pixels");
+    }
+}
+
 fn main() {
+    icons();
     let hash = Command::new("git")
         .args(["describe", "--always", "--dirty"])
         .output()
