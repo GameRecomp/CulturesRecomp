@@ -33,7 +33,9 @@ pub use rc_convert::lift::Program;
 
 /// Compile `p` for `target` into a blob, on as many threads as the machine has.
 pub fn compile(target: Target, p: &Program) -> Result<Vec<u8>, String> {
-    let compiler = Compiler::new(target, Options::default()).map_err(|e| e.to_string())?;
+    let compiler = Compiler::new(target, Options::default())
+        .map_err(|e| e.to_string())?
+        .with_flag_use(rc_convert::lift::flag_use(p));
     let entries: BTreeSet<u32> = p.functions.iter().map(|f| f.addr).collect();
     let n = p.functions.len();
     let threads = std::thread::available_parallelism().map_or(1, |t| t.get());

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Test instances: single instructions and fixtures, their random states,
-//! and lifting each into a C program.
-
-use std::fmt::Write as _;
+//! and lifting each into a program of its own.
 
 use iced_x86::{
     Code, Decoder, DecoderOptions, Encoder, EncodingKind, FlowControl, Formatter, Instruction,
@@ -640,6 +638,10 @@ impl Instance {
                 Kind::Str => {
                     s.regs[6] = WINDOW + 0x200 + rng.below(0x40);
                     s.regs[7] = WINDOW + 0x500 + rng.below(0x40);
+                    // A third overlap by a few bytes: a forward copy then repeats a pattern.
+                    if rng.below(3) == 0 {
+                        s.regs[7] = s.regs[6] + rng.below(17) - 8;
+                    }
                     s.regs[1] = rng.below(20);
                     if rng.below(2) == 0 {
                         s.eflags |= 0x400;
@@ -757,37 +759,14 @@ pub fn lift_functions(inst: &Instance) -> (Vec<rc_ir::Function>, std::collection
     let funcs = map
         .functions
         .iter()
-        .map(|f| rc_x86::lift_function(&image, &map, f))
+        .map(|f| {
+            let mut f = rc_x86::lift_function(&image, &map, f);
+            // As the programs are built.
+            rc_x86::fuse_compares(&image, &mut f);
+            f
+        })
         .collect();
     (funcs, entries)
-}
-
-/// The program as C: declarations, definitions with its table
-/// `p<k>_table`, and the number of functions.
-pub fn lift_program(
-    funcs: &[rc_ir::Function],
-    entries: &std::collections::BTreeSet<u32>,
-    k: usize,
-) -> (String, String, usize) {
-    let names = rc_emit_c::Entries {
-        prefix: format!("p{k}_"),
-        entries: entries.clone(),
-    };
-    let opts = rc_emit_c::Options {
-        comments: true,
-        flags_at_return: true,
-    };
-    let mut decls = String::new();
-    let mut defs = String::new();
-    let mut table = format!("const rc_fn_entry p{k}_table[] = {{\n");
-    for lf in funcs {
-        let _ = writeln!(decls, "void p{k}_{:08x}(rc_cpu *c);", lf.addr);
-        defs.push_str(&rc_emit_c::function(&names, lf, opts));
-        let _ = writeln!(table, "    {{{:#010x}u, p{k}_{:08x}}},", lf.addr, lf.addr);
-    }
-    table.push_str("};\n");
-    defs.push_str(&table);
-    (decls, defs, funcs.len())
 }
 
 /// Inputs for an x87 test: control word, input stack, memory operand.

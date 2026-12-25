@@ -1,60 +1,37 @@
 # SPDX-License-Identifier: MIT
-cmake_minimum_required(VERSION 3.25)
+# For editors that debug CMake targets (VS Code with CMake Tools): the target `cultures` is the
+# program as Cargo builds it, in the Debug configuration with Cargo's dev profile, else with the
+# release profile. Cargo does the building; this file only makes its program a CMake target.
+#
+#   cmake -S . -B build/vscode -DCMAKE_BUILD_TYPE=Debug && cmake --build build/vscode
+cmake_minimum_required(VERSION 3.21)
+project(cultures LANGUAGES C)
 
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" RC_VERSION)
-string(STRIP "${RC_VERSION}" RC_VERSION)
-project(culturesrecomp VERSION ${RC_VERSION} LANGUAGES C)
+find_program(CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 
-set(CMAKE_C_STANDARD 11)
-set(CMAKE_C_STANDARD_REQUIRED ON)
-set(CMAKE_C_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-option(RC_BUILD_TESTS "Build the unit tests" ON)
-option(RC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-set(RC_WITH_SDL3 AUTO CACHE STRING "Use SDL3 for the platform layer (ON, OFF, AUTO)")
-set_property(CACHE RC_WITH_SDL3 PROPERTY STRINGS ON OFF AUTO)
-
-# Short git hash for logs and the window title.
-set(RC_GIT_HASH "unknown")
-find_package(Git QUIET)
-if(GIT_FOUND)
-  execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
-                  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-                  OUTPUT_VARIABLE RC_GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE
-                  ERROR_QUIET RESULT_VARIABLE _git_rc)
-  if(NOT _git_rc EQUAL 0)
-    set(RC_GIT_HASH "unknown")
-  endif()
-endif()
-
-# Warning flags for every target of this project, the runtime, HLE and platform code shared
-# with TropicoRecomp and the generated C included (rc_warnings is kept for targets that name it).
-add_library(rc_warnings INTERFACE)
-if(MSVC)
-  add_compile_options(/W4)
-  add_compile_definitions(_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_DEPRECATE)
-  if(RC_WARNINGS_AS_ERRORS)
-    add_compile_options(/WX)
-  endif()
+if(NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(profile_args "")
+    set(profile_dir debug)
 else()
-  add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes)
-  if(RC_WARNINGS_AS_ERRORS)
-    add_compile_options(-Werror)
-  endif()
+    set(profile_args --release)
+    set(profile_dir release)
 endif()
+set(built "${CMAKE_SOURCE_DIR}/target/${profile_dir}/cultures${CMAKE_EXECUTABLE_SUFFIX}")
 
-if(RC_BUILD_TESTS)
-  enable_testing()
-endif()
+# The output is never written, so this runs on every build (Cargo knows what is out of date),
+# and the stand-in below is compiled and linked anew, which puts Cargo's program in its place.
+set(cargo_run "${CMAKE_BINARY_DIR}/cargo-run")
+add_custom_command(
+    OUTPUT "${cargo_run}"
+    COMMAND "${CARGO}" build ${profile_args} -p cultures --target-dir "${CMAKE_SOURCE_DIR}/target"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    USES_TERMINAL
+    VERBATIM)
+set_source_files_properties("${cargo_run}" PROPERTIES SYMBOLIC TRUE)
 
-add_subdirectory(runtime)
-add_subdirectory(platform)
-add_subdirectory(hle)
-
-include(cmake/lift.cmake)
-add_subdirectory(games/cultures1)
-add_subdirectory(games/cultures2)
-add_subdirectory(games/northland)
-add_subdirectory(games/eighthwonder)
-add_subdirectory(games/saga)
+add_executable(cultures cmake/stand-in.c "${cargo_run}")
+set_source_files_properties(cmake/stand-in.c PROPERTIES OBJECT_DEPENDS "${cargo_run}")
+add_custom_command(
+    TARGET cultures POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy "${built}" "$<TARGET_FILE:cultures>"
+    VERBATIM)

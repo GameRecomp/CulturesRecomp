@@ -71,6 +71,39 @@ pub fn lift_entry(image: &Image, map: &CodeMap, f: &Function, entry: u32) -> ir:
     }
 }
 
+/// Turn the conditional jumps of `f` that follow their comparison into comparisons of their
+/// own, so that the flags are computed only where something else reads them. Run it after the
+/// patches: a jump with a patch point keeps reading the flags, which the patch may set.
+pub fn fuse_compares(image: &Image, f: &mut ir::Function) {
+    let labels = &f.labels;
+    let mut at = 1;
+    while at < f.insns.len() {
+        let (before, rest) = f.insns.split_at_mut(at);
+        at += 1;
+        let (Some(set), Some(jcc)) = (before.last(), rest.first_mut()) else {
+            continue;
+        };
+        if set.next() != jcc.addr
+            || !matches!(set.term, ir::Term::Next)
+            || !jcc.stmts.is_empty()
+            || labels.binary_search(&jcc.addr).is_ok()
+        {
+            continue;
+        }
+        let ir::Term::Branch(cond, _) = &mut jcc.term else {
+            continue;
+        };
+        let fused = sem::fused_condition(
+            &decode(image, set.addr, set.len),
+            &decode(image, jcc.addr, jcc.len),
+        );
+        if let Some((stmts, fused)) = fused {
+            jcc.stmts = stmts;
+            *cond = fused;
+        }
+    }
+}
+
 /// Decode the instruction at `va`.
 pub fn decode(image: &Image, va: u32, len: u8) -> Instruction {
     let bytes = image

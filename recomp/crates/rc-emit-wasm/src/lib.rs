@@ -119,7 +119,10 @@ const F_POINT: u32 = 6;
 /// `rc.mmx(c, op, a, b) -> i64`: one MMX operation (`op`: the `rc_ir::MmxOp` in declaration
 /// order, as rc/mmx.h's RC_MMX_OPS lists them).
 const F_MMX: u32 = 7;
-const IMPORTED_FUNCS: u32 = 8;
+/// `rc.string(c, code)`: a repeated string copy or fill (`code`: the element's bytes, plus 16
+/// to fill).
+const F_STRING: u32 = 8;
+const IMPORTED_FUNCS: u32 = 9;
 
 // Types.
 const T_LIFTED: u32 = 0; // (i32) -> ()
@@ -196,6 +199,7 @@ pub fn link(funcs: &[Compiled], modules: &[String]) -> Result<Vec<u8>, Error> {
     imports.import("rc", "fstsw", EntityType::Function(T_FSTSW));
     imports.import("rc", "point", EntityType::Function(T_DISPATCH));
     imports.import("rc", "mmx", EntityType::Function(T_MMX));
+    imports.import("rc", "string", EntityType::Function(T_DISPATCH));
     imports.import(
         "env",
         "memory",
@@ -1176,11 +1180,18 @@ impl<'a> Emitter<'a> {
             }
             S::Helper(h) => {
                 self.spill(false);
-                let f = match h {
-                    Helper::Cpuid => F_CPUID,
-                    Helper::Rdtsc => F_RDTSC,
-                };
-                self.i().local_get(L_C).call(f);
+                match h {
+                    Helper::Cpuid => {
+                        self.i().local_get(L_C).call(F_CPUID);
+                    }
+                    Helper::Rdtsc => {
+                        self.i().local_get(L_C).call(F_RDTSC);
+                    }
+                    Helper::RepString { fill, bytes } => {
+                        let code = i32::from(*bytes) | i32::from(*fill) << 4;
+                        self.i().local_get(L_C).i32_const(code).call(F_STRING);
+                    }
+                }
                 self.load_state(false);
             }
             S::Fpu(op) => {

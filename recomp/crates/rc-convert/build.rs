@@ -6,16 +6,17 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 fn main() {
-    let games = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../games");
+    // Read when run, not when compiled: the script may be reused from a checkout elsewhere.
+    let here = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    let games = PathBuf::from(here).join("../../../games");
     println!("cargo:rerun-if-changed={}", games.display());
     let mut list: Vec<PathBuf> = std::fs::read_dir(&games)
-        .map(|d| {
-            d.filter_map(Result::ok)
-                .map(|e| e.path().join("game.toml"))
-                .filter(|p| p.is_file())
-                .collect()
-        })
-        .unwrap_or_default();
+        .unwrap_or_else(|e| panic!("{}: {e}", games.display()))
+        .filter_map(Result::ok)
+        .map(|e| e.path().join("game.toml"))
+        .filter(|p| p.is_file())
+        .collect();
+    assert!(!list.is_empty(), "no manifests in {}", games.display());
     list.sort();
     let mut out = String::from("[");
     for p in &list {

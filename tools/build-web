@@ -1,45 +1,40 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Assemble the converter site: the page (web/), the converter compiled to
-# WebAssembly (rc-web, through wasm-bindgen) and the shell templates.
+# Build the web site: the page and worker (rc-web, through wasm-bindgen) and the player
+# (`cultures` built with Emscripten), with the fonts it draws the games' text with.
 #
-#   tools/build-web SITE_DIR [TEMPLATE_DIR [WEB_SHELL_DIR]]
+#   tools/build-web SITE_DIR
 #
-# TEMPLATE_DIR holds each game's templates, <Stem>-<system>.zip for
-# windows, linux, macos and android (made by `recomp template`); those
-# present are copied. WEB_SHELL_DIR holds the web shells
-# (tools/build-web-shell: cultures1.js, ...) for playing in the browser; it
-# goes to player/.
-# Systems that platforms.json has off get neither; the file goes to the
-# site too, and the page offers them as off.
-# Needs the wasm32-unknown-unknown target and wasm-bindgen 0.2.130.
+# Needs emsdk's environment (emcc), the Rust targets wasm32-unknown-unknown and
+# wasm32-unknown-emscripten, wasm-bindgen 0.2.130 and the Liberation fonts (FONT_DIR, or the
+# system's fonts-liberation). The site needs no server code; serve it over HTTPS or localhost.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 site=${1:?site directory}
-templates=${2:-}
-web_shell=${3:-}
-cargo build --release --target wasm32-unknown-unknown -p rc-web --manifest-path recomp/Cargo.toml ${CARGO_FLAGS:-}
+command -v emcc >/dev/null || { echo "build-web: no emcc (source emsdk_env.sh)" >&2; exit 1; }
+
+fonts=
+for d in "${FONT_DIR:-}" /usr/share/fonts/truetype/liberation /usr/share/fonts/truetype/liberation2 /usr/share/fonts/liberation; do
+    if [ -n "$d" ] && [ -f "$d/LiberationSans-Regular.ttf" ]; then
+        fonts=$d
+        break
+    fi
+done
+[ -n "$fonts" ] || { echo "build-web: no Liberation fonts (set FONT_DIR)" >&2; exit 1; }
+
+cargo build --release --target wasm32-unknown-emscripten -p cultures --features vendored
+cargo build --release --target wasm32-unknown-unknown -p rc-web
+
 rm -rf "$site"
-mkdir -p "$site/templates"
+mkdir -p "$site/player/fonts"
 wasm-bindgen --target web --no-typescript --out-dir "$site" \
-    recomp/target/wasm32-unknown-unknown/release/rc_web.wasm
-cp web/index.html web/app.js web/games.js web/worker.js web/style.css web/play.html web/play.js "$site/"
-cp tools/icons/cultures1.svg tools/icons/cultures2.svg tools/icons/northland.svg tools/icons/eighthwonder.svg tools/icons/saga.svg "$site/"
-# The version (tools/version) in the page's footer.
-sed -i "s/@VERSION@/$(tools/version)/" "$site/index.html"
-cp platforms.json "$site/platforms.json"
-on() { python3 -c 'import json, sys; sys.exit(0 if json.load(open("platforms.json")).get(sys.argv[1], True) else 1)' "$1"; }
-if [ -n "$templates" ]; then
-    for stem in Cultures Cultures2 Northland EighthWonder CulturesSaga; do
-        for s in windows linux macos android; do
-            if on "$s" && [ -f "$templates/$stem-$s.zip" ]; then
-                cp "$templates/$stem-$s.zip" "$site/templates/"
-            fi
-        done
+    target/wasm32-unknown-unknown/release/rc_web.wasm
+cp web/index.html web/boot.js web/style.css tools/icons/*.svg "$site/"
+out=target/wasm32-unknown-emscripten/release
+cp "$out/cultures.js" "$out/cultures.wasm" "$site/player/"
+for f in Sans Serif Mono; do
+    for s in Regular Bold Italic; do
+        cp "$fonts/Liberation$f-$s.ttf" "$site/player/fonts/"
     done
-fi
-if [ -n "$web_shell" ] && on web && [ -d "$web_shell" ]; then
-    mkdir -p "$site/player"
-    cp -r "$web_shell"/. "$site/player/"
-fi
+done
 echo "build-web: $site ($(du -sh "$site" | cut -f1))"

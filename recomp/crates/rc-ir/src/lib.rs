@@ -11,6 +11,8 @@
 //! the arithmetic flags as 0/1 values, guest memory, and the base of the
 //! `fs` segment.
 
+pub mod flags;
+
 /// Width of a value in bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum W {
@@ -356,6 +358,9 @@ pub enum Helper {
     Cpuid,
     /// `rdtsc`: writes EDX:EAX.
     Rdtsc,
+    /// `rep movs` or (`fill`) `rep stos` of elements of `bytes` bytes, whole: reads ECX, ESI,
+    /// EDI, DF (and the accumulator), writes ECX, ESI, EDI. The runtime copies blocks at once.
+    RepString { fill: bool, bytes: u8 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,10 +5,13 @@
 # Build output
 /build/
 /out/
-/recomp/target/
+/target/
 target/
 # Editors / OS
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/settings.json
 .idea/
 *.swp
 .DS_Store

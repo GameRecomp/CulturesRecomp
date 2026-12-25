@@ -71,9 +71,9 @@ mod helper {
     pub const FSTSW: i32 = 5;
     /// `void (rc_cpu *c, uint32_t addr)`: a patch point, on the state in `c`.
     pub const POINT: i32 = 6;
-    /// `uint64_t (rc_cpu *c, uint32_t op, uint64_t a, uint64_t b)`: one MMX operation
-    /// (`op`: the `rc_ir::MmxOp` in declaration order, as rc/mmx.h's RC_MMX_OPS lists them).
-    pub const MMX: i32 = 7;
+    /// `void (rc_cpu *c, uint32_t code)`: a repeated string copy or fill, on the registers in
+    /// `c` (`code`: the element's bytes, plus 16 to fill).
+    pub const STRING: i32 = 8;
 }
 
 /// What a trap reports (the `kind` argument of the trap helper).
@@ -225,10 +225,13 @@ pub struct Compiled {
 
 /// A compiler for one target. Cheap to share between threads by
 /// reference; [`Compiler::compile`] keeps no state between functions.
+#[derive(Clone)]
 pub struct Compiler {
     isa: OwnedTargetIsa,
     target: Target,
     opts: Options,
+    /// Which flags the program's functions hand back; without it, all of them.
+    flags: Option<std::sync::Arc<rc_ir::flags::FlagUse>>,
 }
 
 impl std::fmt::Debug for Compiler {
@@ -257,11 +260,23 @@ impl Compiler {
             .map_err(|e| err(&e))?
             .finish(settings::Flags::new(b))
             .map_err(|e| err(&e))?;
-        Ok(Compiler { isa, target, opts })
+        Ok(Compiler {
+            isa,
+            target,
+            opts,
+            flags: None,
+        })
     }
 
     pub fn target(&self) -> Target {
         self.target
+    }
+
+    /// Store and reload only the flags the program reads (`rc_ir::flags::analyze` of all the
+    /// functions that will be compiled).
+    pub fn with_flag_use(mut self, flags: rc_ir::flags::FlagUse) -> Compiler {
+        self.flags = Some(std::sync::Arc::new(flags));
+        self
     }
 
     /// Compile one function. `entries` are all function entries of the
@@ -278,6 +293,9 @@ impl Compiler {
         {
             let b = FunctionBuilder::new(&mut func, &mut fctx);
             let mut e = Emitter::new(b, f, entries, self.opts, ptr, cc, sig, &mut traps);
+            if let Some(u) = &self.flags {
+                e.analyzed(u.clone());
+            }
             e.function();
             e.b.seal_all_blocks();
             e.b.finalize(self.isa.frontend_config());
@@ -329,6 +347,11 @@ impl Compiler {
     }
 }
 
+/// Without an analysis: all flags cross returns, or none.
+fn unanalyzed(opts: Options) -> u8 {
+    if opts.flags_at_return { ALL_FLAGS } else { 0 }
+}
+
 fn ty(w: W) -> Type {
     match w {
         W::B8 => types::I8,
@@ -338,7 +361,7 @@ fn ty(w: W) -> Type {
     }
 }
 
-const FLAGS: [Flag; 6] = [Flag::Cf, Flag::Pf, Flag::Af, Flag::Zf, Flag::Sf, Flag::Of];
+use rc_ir::flags::{ALL as ALL_FLAGS, FLAGS};
 
 fn flag_index(f: Flag) -> Option<usize> {
     FLAGS.iter().position(|&x| x == f)
@@ -349,6 +372,11 @@ struct Emitter<'a, 'b> {
     f: &'a Function,
     entries: &'a BTreeSet<u32>,
     opts: Options,
+    /// The program's flag analysis, and from it what this function hands back and what may be
+    /// read after its indirect calls.
+    flag_use: Option<std::sync::Arc<rc_ir::flags::FlagUse>>,
+    returned: u8,
+    after_indirect: u8,
     ptr: Type,
     cc: CallConv,
     lifted_sig: Signature,
@@ -359,6 +387,9 @@ struct Emitter<'a, 'b> {
     helpers: Value,
     regs: [Variable; 8],
     flags: [Variable; 6],
+    /// The MMX registers the function touches, each as the low half of a vector: a variable as
+    /// the other registers are, stored into `c` around calls.
+    mm: [Option<Variable>; 8],
     tmps: HashMap<(u32, W), Variable>,
     blocks: HashMap<u32, ir::Block>,
     funcs: HashMap<u32, FuncRef>,
@@ -391,11 +422,16 @@ impl<'a, 'b> Emitter<'a, 'b> {
         let helpers = b.ins().load(ptr, trusted, c, layout::HELPERS);
         let regs = std::array::from_fn(|_| b.declare_var(types::I32));
         let flags = std::array::from_fn(|_| b.declare_var(types::I8));
+        let used = mmx_registers(f);
+        let mm = std::array::from_fn(|n| used[n].then(|| b.declare_var(types::I64X2)));
         Emitter {
             b,
             f,
             entries,
             opts,
+            flag_use: None,
+            returned: unanalyzed(opts),
+            after_indirect: unanalyzed(opts),
             ptr,
             cc,
             lifted_sig,
@@ -405,6 +441,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             helpers,
             regs,
             flags,
+            mm,
             tmps: HashMap::new(),
             blocks: HashMap::new(),
             funcs: HashMap::new(),
@@ -417,7 +454,21 @@ impl<'a, 'b> Emitter<'a, 'b> {
 
     // ---- state in `c` ----
 
-    fn load_state(&mut self, flags: bool) {
+    fn analyzed(&mut self, u: std::sync::Arc<rc_ir::flags::FlagUse>) {
+        self.returned = u.returned(self.f.addr);
+        self.after_indirect = u.after_indirect();
+        self.flag_use = Some(u);
+    }
+
+    /// The flags `function` hands back.
+    fn returned_by(&self, function: u32) -> u8 {
+        match &self.flag_use {
+            Some(u) => u.returned(function),
+            None => unanalyzed(self.opts),
+        }
+    }
+
+    fn load_state(&mut self, flags: u8) {
         let t = MemFlagsData::trusted();
         for i in 0..8 {
             let v = self
@@ -426,8 +477,16 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 .load(types::I32, t, self.c, layout::R + 4 * i as i32);
             self.b.def_var(self.regs[i], v);
         }
-        if flags {
-            for i in 0..6 {
+        for n in 0..8 {
+            if let Some(var) = self.mm[n] {
+                let at = layout::MM + 8 * n as i32;
+                let v = self.b.ins().load(types::I64, t, self.c, at);
+                let v = self.b.ins().scalar_to_vector(types::I64X2, v);
+                self.b.def_var(var, v);
+            }
+        }
+        for i in 0..6 {
+            if flags & (1 << i) != 0 {
                 let v = self
                     .b
                     .ins()
@@ -437,14 +496,21 @@ impl<'a, 'b> Emitter<'a, 'b> {
         }
     }
 
-    fn spill(&mut self, flags: bool) {
+    fn spill(&mut self, flags: u8) {
         let t = MemFlagsData::trusted();
         for i in 0..8 {
             let v = self.b.use_var(self.regs[i]);
             self.b.ins().store(t, v, self.c, layout::R + 4 * i as i32);
         }
-        if flags {
-            for i in 0..6 {
+        for n in 0..8 {
+            if let Some(var) = self.mm[n] {
+                let v = self.b.use_var(var);
+                let v = self.b.ins().extractlane(v, 0);
+                self.b.ins().store(t, v, self.c, layout::MM + 8 * n as i32);
+            }
+        }
+        for i in 0..6 {
+            if flags & (1 << i) != 0 {
                 let v = self.b.use_var(self.flags[i]);
                 self.b.ins().store(t, v, self.c, layout::FLAGS + i as i32);
             }
@@ -509,31 +575,213 @@ impl<'a, 'b> Emitter<'a, 'b> {
         self.b.inst_results(call).first().copied()
     }
 
-    /// One MMX operation through the runtime's helper (it touches no state in `c`).
-    fn mmx(&mut self, op: rc_ir::MmxOp, a: Value, b: Value) -> Value {
-        let sig = match self.helper_sigs.get(&helper::MMX) {
-            Some(&s) => s,
-            None => {
-                let mut sig = Signature::new(self.cc);
-                sig.params.push(AbiParam::new(self.ptr));
-                sig.params.push(AbiParam::new(types::I32));
-                sig.params.push(AbiParam::new(types::I64));
-                sig.params.push(AbiParam::new(types::I64));
-                sig.returns.push(AbiParam::new(types::I64));
-                let s = self.b.import_signature(sig);
-                self.helper_sigs.insert(helper::MMX, s);
-                s
+    fn mm_var(&self, n: u8) -> Variable {
+        self.mm[usize::from(n)].expect("an MMX register the function was found to touch")
+    }
+
+    /// An MMX value as a vector (`I64X2`) with the value as its low half; the high half is
+    /// whatever the last operation left there.
+    fn vexpr(&mut self, e: &E) -> Value {
+        match e {
+            E::Mm(n) => {
+                let var = self.mm_var(*n);
+                self.b.use_var(var)
             }
+            // 64-bit logic on MMX values stays in the vector registers.
+            E::Bin(op @ (B::And | B::Or | B::Xor), W::B64, a, b)
+                if touches_mmx(a) || touches_mmx(b) =>
+            {
+                let a = self.vexpr(a);
+                let b = self.vexpr(b);
+                match op {
+                    B::And => self.b.ins().band(a, b),
+                    B::Or => self.b.ins().bor(a, b),
+                    _ => self.b.ins().bxor(a, b),
+                }
+            }
+            E::Un(U::Not, W::B64, a) if touches_mmx(a) => {
+                let a = self.vexpr(a);
+                self.b.ins().bnot(a)
+            }
+            E::Mmx(op, a, b) => {
+                let a = self.vexpr(a);
+                let b = self.vexpr(b);
+                let r = self.mmx(*op, a, b);
+                self.cast(r, types::I64X2)
+            }
+            _ => {
+                let v = self.exact(e, W::B64);
+                self.b.ins().scalar_to_vector(types::I64X2, v)
+            }
+        }
+    }
+
+    fn cast(&mut self, v: Value, t: ir::Type) -> Value {
+        if self.b.func.dfg.value_type(v) == t {
+            return v;
+        }
+        let little = MemFlagsData::new().with_endianness(ir::Endianness::Little);
+        self.b.ins().bitcast(t, little, v)
+    }
+
+    /// The low 64 bits of a vector.
+    fn low(&mut self, v: Value) -> Value {
+        let v = self.cast(v, types::I64X2);
+        self.b.ins().extractlane(v, 0)
+    }
+
+    /// Interleave the elements (`bytes` wide) of the low or high halves of `a` and `b`.
+    fn unpack(&mut self, a: Value, b: Value, bytes: u8, high: bool) -> Value {
+        // The interleaving of two whole registers' low halves (x86's punpckl): the low halves
+        // of the values come out as its low 64 bits, the high halves as its high ones.
+        let mut mask = Vec::with_capacity(16);
+        for element in 0..8 / bytes {
+            for source in [0, 16] {
+                mask.extend((0..bytes).map(|k| source + element * bytes + k));
+            }
+        }
+        let mask = self
+            .b
+            .func
+            .dfg
+            .immediates
+            .push(ir::ConstantData::from(mask.as_slice()));
+        let a = self.cast(a, types::I8X16);
+        let b = self.cast(b, types::I8X16);
+        let r = self.b.ins().shuffle(a, b, mask);
+        if !high {
+            return r;
+        }
+        // The high half down into the low one.
+        let halves = [8u8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 12, 13, 14, 15];
+        let down = self
+            .b
+            .func
+            .dfg
+            .immediates
+            .push(ir::ConstantData::from(halves.as_slice()));
+        self.b.ins().shuffle(r, r, down)
+    }
+
+    /// A logical shift of the lanes (`t`; the whole value for `I64`) by the count in `b`:
+    /// zero from the lane's width on.
+    fn shift(&mut self, a: Value, b: Value, t: ir::Type, left: bool) -> Value {
+        let count = self.low(b);
+        let amount = self.b.ins().ireduce(types::I32, count);
+        let limit = self.b.ins().iconst(types::I64, i64::from(t.lane_bits()));
+        let over = self
+            .b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, count, limit);
+        let zero = self.b.ins().iconst(types::I64, 0);
+        if t.is_vector() {
+            let v = self.cast(a, t);
+            let r = if left {
+                self.b.ins().ishl(v, amount)
+            } else {
+                self.b.ins().ushr(v, amount)
+            };
+            // Kept or cleared as a whole, without leaving the vector register.
+            let ones = self.b.ins().iconst(types::I64, -1);
+            let keep = self.b.ins().select(over, zero, ones);
+            let keep = self.b.ins().scalar_to_vector(types::I64X2, keep);
+            let keep = self.cast(keep, t);
+            self.b.ins().band(r, keep)
+        } else {
+            let v = self.low(a);
+            let r = if left {
+                self.b.ins().ishl(v, amount)
+            } else {
+                self.b.ins().ushr(v, amount)
+            };
+            let r = self.b.ins().select(over, zero, r);
+            self.b.ins().scalar_to_vector(types::I64X2, r)
+        }
+    }
+
+    /// An arithmetic shift: a count at or past the width fills the lanes with their sign.
+    fn shift_signed(&mut self, a: Value, b: Value, t: ir::Type) -> Value {
+        let count = self.low(b);
+        let most = self
+            .b
+            .ins()
+            .iconst(types::I64, i64::from(t.lane_bits()) - 1);
+        let count = self.b.ins().umin(count, most);
+        let amount = self.b.ins().ireduce(types::I32, count);
+        let v = self.cast(a, t);
+        self.b.ins().sshr(v, amount)
+    }
+
+    /// One MMX operation, as vector instructions on the low halves of 128-bit registers.
+    fn mmx(&mut self, op: rc_ir::MmxOp, a: Value, b: Value) -> Value {
+        use rc_ir::MmxOp as M;
+        use types::{I8X16 as B, I16X8 as W, I32X4 as D, I64 as Q};
+        match op {
+            M::Punpcklbw => return self.unpack(a, b, 1, false),
+            M::Punpcklwd => return self.unpack(a, b, 2, false),
+            M::Punpckldq => return self.unpack(a, b, 4, false),
+            M::Punpckhbw => return self.unpack(a, b, 1, true),
+            M::Punpckhwd => return self.unpack(a, b, 2, true),
+            M::Punpckhdq => return self.unpack(a, b, 4, true),
+            M::Psllw => return self.shift(a, b, W, true),
+            M::Pslld => return self.shift(a, b, D, true),
+            M::Psllq => return self.shift(a, b, Q, true),
+            M::Psrlw => return self.shift(a, b, W, false),
+            M::Psrld => return self.shift(a, b, D, false),
+            M::Psrlq => return self.shift(a, b, Q, false),
+            M::Psraw => return self.shift_signed(a, b, W),
+            M::Psrad => return self.shift_signed(a, b, D),
+            M::Packsswb | M::Packssdw | M::Packuswb => {
+                // Both values in one vector: its narrowed lanes are `a`'s, then `b`'s.
+                let b = self.low(b);
+                let both = self.b.ins().insertlane(a, b, 1);
+                let from = if op == M::Packssdw { D } else { W };
+                let v = self.cast(both, from);
+                let r = if op == M::Packuswb {
+                    self.b.ins().unarrow(v, v)
+                } else {
+                    self.b.ins().snarrow(v, v)
+                };
+                return r;
+            }
+            _ => {}
+        }
+        let lanes = match op {
+            M::Paddb
+            | M::Paddsb
+            | M::Paddusb
+            | M::Psubb
+            | M::Psubsb
+            | M::Psubusb
+            | M::Pcmpeqb
+            | M::Pcmpgtb => B,
+            M::Paddd | M::Psubd | M::Pcmpeqd | M::Pcmpgtd => D,
+            _ => W,
         };
-        let fp = self.b.ins().load(
-            self.ptr,
-            MemFlagsData::trusted().with_readonly(),
-            self.helpers,
-            helper::MMX * self.ptr.bytes() as i32,
-        );
-        let code = self.c32(op as u32);
-        let call = self.b.ins().call_indirect(sig, fp, &[self.c, code, a, b]);
-        self.b.inst_results(call)[0]
+        let x = self.cast(a, lanes);
+        let y = self.cast(b, lanes);
+        match op {
+            M::Paddb | M::Paddw | M::Paddd => self.b.ins().iadd(x, y),
+            M::Paddsb | M::Paddsw => self.b.ins().sadd_sat(x, y),
+            M::Paddusb | M::Paddusw => self.b.ins().uadd_sat(x, y),
+            M::Psubb | M::Psubw | M::Psubd => self.b.ins().isub(x, y),
+            M::Psubsb | M::Psubsw => self.b.ins().ssub_sat(x, y),
+            M::Psubusb | M::Psubusw => self.b.ins().usub_sat(x, y),
+            M::Pmullw => self.b.ins().imul(x, y),
+            M::Pmulhw | M::Pmaddwd => {
+                let x = self.b.ins().swiden_low(x);
+                let y = self.b.ins().swiden_low(y);
+                let p = self.b.ins().imul(x, y);
+                if op == M::Pmaddwd {
+                    self.b.ins().iadd_pairwise(p, p)
+                } else {
+                    let high = self.b.ins().sshr_imm_u(p, 16);
+                    self.b.ins().snarrow(high, high)
+                }
+            }
+            M::Pcmpeqb | M::Pcmpeqw | M::Pcmpeqd => self.b.ins().icmp(IntCC::Equal, x, y),
+            _ => self.b.ins().icmp(IntCC::SignedGreaterThan, x, y),
+        }
     }
 
     fn c32(&mut self, v: u32) -> Value {
@@ -547,7 +795,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
     }
 
     fn trap(&mut self, addr: u32, kind: u32, arg: u32) {
-        self.spill(true);
+        self.spill(0);
         let a = self.c32(addr);
         let k = self.c32(kind);
         let x = self.c32(arg);
@@ -568,7 +816,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             self.b.ins().jump(blk, &[]);
             self.dead();
         } else if self.entries.contains(&t) {
-            self.spill(true);
+            self.spill(self.returned);
             let fr = self.func_ref(t);
             let c = self.c;
             self.b.ins().call(fr, &[c]);
@@ -636,16 +884,9 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.use_var(var)
             }
             E::Reg(r) => self.reg(*r),
-            E::Mm(n) => self.b.ins().load(
-                types::I64,
-                MemFlagsData::trusted(),
-                self.c,
-                layout::MM + 8 * i32::from(*n),
-            ),
-            E::Mmx(op, a, b) => {
-                let a = self.exact(a, W::B64);
-                let b = self.exact(b, W::B64);
-                self.mmx(*op, a, b)
+            E::Mm(_) | E::Mmx(..) => {
+                let v = self.vexpr(e);
+                self.low(v)
             }
             E::Flag(Flag::Df) => {
                 self.b
@@ -838,13 +1079,9 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.def_var(var, v);
             }
             S::SetMm(n, e) => {
-                let v = self.exact(e, W::B64);
-                self.b.ins().store(
-                    MemFlagsData::trusted(),
-                    v,
-                    self.c,
-                    layout::MM + 8 * i32::from(*n),
-                );
+                let v = self.vexpr(e);
+                let var = self.mm_var(*n);
+                self.b.def_var(var, v);
             }
             S::SetReg(r, e) => {
                 let var = self.regs[usize::from(r.n)];
@@ -916,13 +1153,16 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.b.switch_to_block(cont);
             }
             S::Helper(h) => {
-                self.spill(false);
-                let idx = match h {
-                    Helper::Cpuid => helper::CPUID,
-                    Helper::Rdtsc => helper::RDTSC,
+                self.spill(0);
+                match h {
+                    Helper::Cpuid => self.helper(helper::CPUID, &[], false),
+                    Helper::Rdtsc => self.helper(helper::RDTSC, &[], false),
+                    Helper::RepString { fill, bytes } => {
+                        let code = self.c32(u32::from(*bytes) | u32::from(*fill) << 4);
+                        self.helper(helper::STRING, &[code], false)
+                    }
                 };
-                self.helper(idx, &[], false);
-                self.load_state(false);
+                self.load_state(0);
             }
             S::Fpu(op) => {
                 let (code, arg) = fpu::encode(op);
@@ -934,10 +1174,10 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 self.helper(helper::FPU, &[code, arg], false);
             }
             S::Point(at) => {
-                self.spill(true);
+                self.spill(ALL_FLAGS);
                 let a = self.c32(*at);
                 self.helper(helper::POINT, &[a], false);
-                self.load_state(true);
+                self.load_state(ALL_FLAGS);
             }
             S::Trap(why) => {
                 let n = self.trap_no;
@@ -956,7 +1196,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
             let blk = self.b.create_block();
             self.blocks.insert(ins.addr, blk);
         }
-        self.load_state(true);
+        self.load_state(ALL_FLAGS);
         // The entry, which need not be the lowest instruction: discovery gives a function the
         // shared tail it jumps back to, below its entry (as the C back end's `goto`).
         let start = if self.blocks.contains_key(&f.addr) {
@@ -997,11 +1237,12 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 Term::Call { target, ret } => {
                     if self.entries.contains(target) {
                         self.push_ret(*ret);
-                        self.spill(false);
+                        self.spill(0);
                         let fr = self.func_ref(*target);
                         let c = self.c;
                         self.b.ins().call(fr, &[c]);
-                        self.load_state(self.opts.flags_at_return);
+                        let back = self.returned_by(*target);
+                        self.load_state(back);
                     } else {
                         self.trap(ins.addr, trap::CALL, *target);
                     }
@@ -1010,22 +1251,23 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 Term::CallIndirect { target, ret } => {
                     let t = self.exact(target, W::B32);
                     self.push_ret(*ret);
-                    self.spill(false);
+                    self.spill(0);
                     self.helper(helper::DISPATCH, &[t], false);
-                    self.load_state(self.opts.flags_at_return);
+                    let back = self.after_indirect;
+                    self.load_state(back);
                     self.fall(next, next_emitted, ins.addr);
                 }
                 Term::Ret(n) => {
                     let esp = self.b.use_var(self.regs[4]);
                     let esp = self.b.ins().iadd_imm_s(esp, 4 + i64::from(*n));
                     self.b.def_var(self.regs[4], esp);
-                    self.spill(self.opts.flags_at_return);
+                    self.spill(self.returned);
                     self.b.ins().return_(&[]);
                     self.dead();
                 }
                 Term::JumpIndirect(t) => {
                     let t = self.exact(t, W::B32);
-                    self.spill(true);
+                    self.spill(self.returned);
                     self.helper(helper::DISPATCH, &[t], false);
                     self.b.ins().return_(&[]);
                     self.dead();
@@ -1099,5 +1341,63 @@ impl<'a, 'b> Emitter<'a, 'b> {
         } else {
             self.transfer(next, from);
         }
+    }
+}
+
+/// Which MMX registers `f` reads or writes.
+fn mmx_registers(f: &Function) -> [bool; 8] {
+    fn expr(e: &E, used: &mut [bool; 8]) {
+        match e {
+            E::Mm(n) => used[usize::from(*n)] = true,
+            E::Mmx(_, a, b) | E::Bin(_, _, a, b) => {
+                expr(a, used);
+                expr(b, used);
+            }
+            E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) | E::Load(_, a) => {
+                expr(a, used)
+            }
+            E::Select(_, c, a, b) => {
+                expr(c, used);
+                expr(a, used);
+                expr(b, used);
+            }
+            _ => {}
+        }
+    }
+    fn stmts(list: &[S], used: &mut [bool; 8]) {
+        for s in list {
+            match s {
+                S::SetMm(n, e) => {
+                    used[usize::from(*n)] = true;
+                    expr(e, used);
+                }
+                S::Let(_, e) | S::SetReg(_, e) | S::SetFlag(_, e) | S::BreakIf(e) => expr(e, used),
+                S::Store(a, v) => {
+                    expr(a, used);
+                    expr(v, used);
+                }
+                S::If(c, body) => {
+                    expr(c, used);
+                    stmts(body, used);
+                }
+                S::Loop(body) => stmts(body, used),
+                _ => {}
+            }
+        }
+    }
+    let mut used = [false; 8];
+    for insn in &f.insns {
+        stmts(&insn.stmts, &mut used);
+    }
+    used
+}
+
+/// Whether an expression's value comes out of the MMX unit (and so is in a vector register).
+fn touches_mmx(e: &E) -> bool {
+    match e {
+        E::Mm(_) | E::Mmx(..) => true,
+        E::Bin(_, _, a, b) => touches_mmx(a) || touches_mmx(b),
+        E::Un(_, _, a) => touches_mmx(a),
+        _ => false,
     }
 }

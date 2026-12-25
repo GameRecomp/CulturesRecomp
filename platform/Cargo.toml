@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "rc-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "rust/lib.rs"
+
+[dependencies]
+sdl3-sys = "0.7"
+sdl3-ttf-sys = "0.7"
+sdl3-mixer-sys = "0.7"
+egui = { version = "0.33", default-features = false, features = ["default_fonts"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Unsafe code is what this crate is for (SDL's C interface).
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"
+
+[features]
+# SDL3 and its libraries built from their sources and linked statically (CI and releases).
+vendored = [
+    "sdl3-sys/build-from-source-static",
+    "sdl3-ttf-sys/build-from-source-static",
+    "sdl3-mixer-sys/build-from-source-static",
+    # FreeType from SDL_ttf's own sources; no shaping or SVG glyphs.
+    "sdl3-ttf-sys/sdlttf-vendored",
+    "sdl3-ttf-sys/no-sdlttf-harfbuzz",
+    "sdl3-ttf-sys/no-sdlttf-plutosvg",
+    # What the games play: WAVE, MP3 and Ogg Vorbis, decoded by SDL_mixer itself.
+    "sdl3-mixer-sys/no-sdlmixer-mp3-mpg123",
+    "sdl3-mixer-sys/no-sdlmixer-flac",
+    "sdl3-mixer-sys/no-sdlmixer-midi",
+    "sdl3-mixer-sys/no-sdlmixer-opus",
+    "sdl3-mixer-sys/no-sdlmixer-wavpack",
+    "sdl3-mixer-sys/no-sdlmixer-gme",
+    "sdl3-mixer-sys/no-sdlmixer-mod-xmp",
+    "sdl3-mixer-sys/sdlmixer-vorbis-stb",
+    "sdl3-mixer-sys/no-sdlmixer-vorbis-vorbisfile",
+]
+# The same as shared libraries, which SDL's Android activity loads.
+vendored-shared = [
+    "sdl3-sys/build-from-source",
+    "sdl3-ttf-sys/build-from-source",
+    "sdl3-mixer-sys/build-from-source",
+    "sdl3-ttf-sys/sdlttf-vendored",
+    "sdl3-ttf-sys/no-sdlttf-harfbuzz",
+    "sdl3-ttf-sys/no-sdlttf-plutosvg",
+    "sdl3-mixer-sys/no-sdlmixer-mp3-mpg123",
+    "sdl3-mixer-sys/no-sdlmixer-flac",
+    "sdl3-mixer-sys/no-sdlmixer-midi",
+    "sdl3-mixer-sys/no-sdlmixer-opus",
+    "sdl3-mixer-sys/no-sdlmixer-wavpack",
+    "sdl3-mixer-sys/no-sdlmixer-gme",
+    "sdl3-mixer-sys/no-sdlmixer-mod-xmp",
+    "sdl3-mixer-sys/sdlmixer-vorbis-stb",
+    "sdl3-mixer-sys/no-sdlmixer-vorbis-vorbisfile",
+]
+# Type-check another system's code without its SDL (cargo check --features rc-platform/no-link).
+no-link = ["sdl3-sys/no-link", "sdl3-ttf-sys/no-link", "sdl3-mixer-sys/no-link"]

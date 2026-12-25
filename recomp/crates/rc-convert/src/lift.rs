@@ -257,6 +257,7 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
     for (l, k) in &dlls {
         let mut lifted = lift_map(l);
         apply_patches(&mut lifted.functions, &k.binary.patch)?;
+        fuse(l, &mut lifted.functions);
         dll_functions.extend(lifted.functions);
         modules.push(match k.binary.base {
             Some(b) => format!("{}@{b:x}", k.binary.name),
@@ -267,6 +268,7 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
     for (l, k) in exes {
         let mut lifted = lift_map(l);
         apply_patches(&mut lifted.functions, &k.binary.patch)?;
+        fuse(l, &mut lifted.functions);
         let mut functions = lifted.functions;
         functions.extend(dll_functions.iter().cloned());
         functions.sort_by_key(|f| f.addr);
@@ -278,6 +280,17 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
         });
     }
     Ok(out)
+}
+
+fn fuse(l: &Loaded, functions: &mut [rc_ir::Function]) {
+    for f in functions {
+        rc_x86::fuse_compares(&l.image, f);
+    }
+}
+
+/// Which flags the program's functions hand back (nothing outside it reads them).
+pub fn flag_use(p: &Program) -> rc_ir::flags::FlagUse {
+    rc_ir::flags::analyze(&p.functions, &BTreeSet::new())
 }
 
 /// The game and variant of an install, by the hash of an executable (the main one first; DLLs
@@ -350,22 +363,4 @@ pub fn compile_wasm(p: &Program, progress: &mut dyn FnMut(usize)) -> Result<Vec<
         progress(1);
     }
     rc_emit_wasm::link(&all, &p.modules).map_err(|e| e.to_string())
-}
-
-/// Compile a program to native code for `target` (rc-emit-native) on one thread; `progress`
-/// hears each function compiled.
-pub fn compile_native(
-    target: rc_emit_native::Target,
-    p: &Program,
-    progress: &mut dyn FnMut(usize),
-) -> Result<Vec<u8>, Error> {
-    let compiler = rc_emit_native::Compiler::new(target, rc_emit_native::Options::default())
-        .map_err(|e| e.to_string())?;
-    let entries: BTreeSet<u32> = p.functions.iter().map(|f| f.addr).collect();
-    let mut all = Vec::with_capacity(p.functions.len());
-    for f in &p.functions {
-        all.push(compiler.compile(f, &entries).map_err(|e| e.to_string())?);
-        progress(1);
-    }
-    rc_emit_native::link(target, &all, &p.modules).map_err(|e| e.to_string())
 }

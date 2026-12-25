@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+//! The host's folders and message boxes, and what a browser is asked.
+
+use crate::video::error;
+use sdl3_sys::everything::*;
+use std::ffi::{CStr, CString};
+use std::path::{Path, PathBuf};
+
+fn path(p: *const std::ffi::c_char) -> Option<PathBuf> {
+    // SAFETY: a string of SDL's, or null.
+    (!p.is_null())
+        .then(|| PathBuf::from(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()))
+}
+
+/// The directory the program's executable is in.
+pub fn base_dir() -> Option<PathBuf> {
+    // SAFETY: no requirements.
+    path(unsafe { SDL_GetBasePath() })
+}
+
+/// A per-user directory for what a program writes (created if needed).
+pub fn user_dir(org: &str, app: &str) -> Option<PathBuf> {
+    let (org, app) = (CString::new(org).ok()?, CString::new(app).ok()?);
+    // SAFETY: two strings; the result is ours to free.
+    unsafe {
+        let p = SDL_GetPrefPath(org.as_ptr(), app.as_ptr());
+        let out = path(p);
+        SDL_free(p.cast());
+        out
+    }
+}
+
+/// A file the program can open for what a file dialog gave. Android's gives a `content://`
+/// address, which only SDL reads: its bytes are copied to `copy`.
+pub fn local_file(chosen: &Path, copy: &Path) -> Result<PathBuf, String> {
+    let Some(address) = chosen.to_str().filter(|s| s.starts_with("content://")) else {
+        return Ok(chosen.to_path_buf());
+    };
+    let failed = |what: &dyn std::fmt::Display| format!("cannot read the chosen file: {what}");
+    let address = CString::new(address).map_err(|e| failed(&e))?;
+    let mut to = std::fs::File::create(copy).map_err(|e| failed(&e))?;
+    let mut block = vec![0u8; 1 << 20];
+    // SAFETY: a stream SDL opens, read into the block and closed here.
+    unsafe {
+        let from = SDL_IOFromFile(address.as_ptr(), c"rb".as_ptr());
+        if from.is_null() {
+            return Err(failed(&crate::video::error()));
+        }
+        loop {
+            let n = SDL_ReadIO(from, block.as_mut_ptr().cast(), block.len());
+            if n == 0 {
+                break;
+            }
+            if let Err(e) = std::io::Write::write_all(&mut to, &block[..n]) {
+                SDL_CloseIO(from);
+                return Err(failed(&e));
+            }
+        }
+        let status = SDL_GetIOStatus(from);
+        SDL_CloseIO(from);
+        if status != SDL_IO_STATUS_EOF {
+            return Err(failed(&crate::video::error()));
+        }
+    }
+    Ok(copy.to_path_buf())
+}
+
+/// Show an error to the user in a message box.
+pub fn message_error(title: &str, message: &str) {
+    let (Ok(title), Ok(message)) = (CString::new(title), CString::new(message)) else {
+        return;
+    };
+    // SAFETY: two strings.
+    let ok = unsafe {
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR,
+            title.as_ptr(),
+            message.as_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if !ok {
+        eprintln!("{}", error());
+    }
+}
+
+static CHOSEN: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+unsafe extern "C" fn chosen(
+    _: *mut std::ffi::c_void,
+    files: *const *const std::ffi::c_char,
+    _filter: i32,
+) {
+    if let Some(first) = files.as_ref().and_then(|f| path(*f)) {
+        CHOSEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(first);
+    }
+}
+
+/// Ask for a file, or a folder; [`dialog_result`] gives the choice when it is made.
+pub fn open_dialog(folder: bool) {
+    let window = crate::video::video().window;
+    // SAFETY: the callback keeps no pointer of the dialog's.
+    unsafe {
+        if folder {
+            SDL_ShowOpenFolderDialog(
+                Some(chosen),
+                std::ptr::null_mut(),
+                window,
+                std::ptr::null(),
+                false,
+            );
+        } else {
+            SDL_ShowOpenFileDialog(
+                Some(chosen),
+                std::ptr::null_mut(),
+                window,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                false,
+            );
+        }
+    }
+}
+
+pub fn dialog_result() -> Option<PathBuf> {
+    CHOSEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .pop()
+}
+
+/// What the page is asked (in a browser).
+#[cfg(target_os = "emscripten")]
+pub mod web {
+    use std::ffi::{c_char, c_int, CStr};
+
+    extern "C" {
+        fn emscripten_run_script(script: *const c_char);
+        fn emscripten_run_script_int(script: *const c_char) -> c_int;
+    }
+
+    fn ask(script: &CStr) -> i32 {
+        // SAFETY: a script that gives an integer.
+        unsafe { emscripten_run_script_int(script.as_ptr()) }
+    }
+
+    pub fn is_fullscreen() -> bool {
+        ask(c"document.fullscreenElement ? 1 : 0") != 0
+    }
+
+    /// Full screen is the page's: granted while the click that led to it is recent.
+    pub fn fullscreen(on: bool) {
+        let script = if on {
+            c"if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})"
+        } else {
+            c"if (document.fullscreenElement) document.exitFullscreen().catch(() => {})"
+        };
+        // SAFETY: a script.
+        unsafe { emscripten_run_script(script.as_ptr()) };
+    }
+
+    pub fn page_size() -> (i32, i32) {
+        (
+            ask(c"Math.floor(window.innerWidth * (window.devicePixelRatio || 1))"),
+            ask(c"Math.floor(window.innerHeight * (window.devicePixelRatio || 1))"),
+        )
+    }
+
+    /// CSS pixels per canvas pixel.
+    pub fn canvas_css_scale() -> f32 {
+        let thousandths = ask(c"Module.canvas && Module.canvas.width ? Math.round(1000 * Module.canvas.getBoundingClientRect().width / Module.canvas.width) : 1000");
+        thousandths as f32 / 1000.0
+    }
+}

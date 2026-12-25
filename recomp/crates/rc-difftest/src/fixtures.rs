@@ -54,8 +54,106 @@ fn window_ptrs(s: &mut State, r: &mut Rng) {
     s.regs[1] = r.below(64);
 }
 
+/// Half the time, operands that compare equal or nearly so.
+fn close_operands(s: &mut State, r: &mut Rng) {
+    window_ptrs(s, r);
+    if r.below(2) == 0 {
+        s.regs[2] = s.regs[0].wrapping_add(r.below(3)).wrapping_sub(1);
+    }
+}
+
+/// Every condition right after the instruction that sets its flags (the lifter fuses the two);
+/// edi collects which jumps were not taken.
+fn branches(name: &str, set: fn(&mut CodeAssembler) -> Result<(), IcedError>) -> Instance {
+    let code = assemble(|a, _| {
+        a.mov(edi, 0)?;
+        type Jump = fn(&mut CodeAssembler, CodeLabel) -> Result<(), IcedError>;
+        let jumps: [Jump; 12] = [
+            |a, l| a.je(l),
+            |a, l| a.jne(l),
+            |a, l| a.jb(l),
+            |a, l| a.jae(l),
+            |a, l| a.jbe(l),
+            |a, l| a.ja(l),
+            |a, l| a.jl(l),
+            |a, l| a.jge(l),
+            |a, l| a.jle(l),
+            |a, l| a.jg(l),
+            |a, l| a.js(l),
+            |a, l| a.jns(l),
+        ];
+        for (bit, jump) in jumps.iter().enumerate() {
+            let mut over = a.create_label();
+            set(a)?;
+            jump(a, over)?;
+            a.lea(edi, ptr(edi + (1 << bit)))?;
+            a.set_label(&mut over)?;
+        }
+        a.ret()?;
+        Ok(vec![])
+    });
+    fixture(name, code, close_operands, 0x0010)
+}
+
+/// Flags handed back by functions, as hand-written code does: after a direct call, through a
+/// function that only passes them on, after an indirect call and after a tail call. edi
+/// collects which jumps were not taken.
+fn returned_flags() -> Instance {
+    let code = assemble(|a, labels| {
+        let mut compare = a.create_label();
+        let mut relay = a.create_label();
+        let mut tail = a.create_label();
+        a.mov(edi, 0)?;
+        a.call(compare)?;
+        a.adc(edi, 0)?;
+        let mut over = a.create_label();
+        a.call(relay)?;
+        a.je(over)?;
+        a.lea(edi, ptr(edi + 2))?;
+        a.set_label(&mut over)?;
+        // The address of `compare`, from the pass before.
+        a.mov(ebp, labels.first().copied().unwrap_or(0))?;
+        let mut over = a.create_label();
+        a.call(ebp)?;
+        a.jl(over)?;
+        a.lea(edi, ptr(edi + 4))?;
+        a.set_label(&mut over)?;
+        let mut over = a.create_label();
+        a.call(tail)?;
+        a.js(over)?;
+        a.lea(edi, ptr(edi + 8))?;
+        a.set_label(&mut over)?;
+        a.ret()?;
+        a.set_label(&mut compare)?;
+        a.cmp(eax, edx)?;
+        a.ret()?;
+        a.set_label(&mut relay)?;
+        a.call(compare)?;
+        a.ret()?;
+        a.set_label(&mut tail)?;
+        a.jmp(compare)?;
+        Ok(vec![compare])
+    });
+    fixture("returned-flags", code, close_operands, 0)
+}
+
 pub fn instances() -> Vec<Instance> {
-    let mut v = Vec::new();
+    let mut v = vec![
+        branches("cmp8", |a| a.cmp(al, dl)),
+        branches("cmp16", |a| a.cmp(ax, dx)),
+        branches("cmp32", |a| a.cmp(eax, edx)),
+        branches("cmpmem", |a| a.cmp(eax, dword_ptr(esi))),
+        branches("cmpimm", |a| a.cmp(eax, -1)),
+        branches("test8", |a| a.test(al, dl)),
+        branches("test32", |a| a.test(eax, edx)),
+        branches("and", |a| a.and(eax, edx)),
+        branches("xor", |a| a.xor(ax, dx)),
+        branches("sub", |a| a.sub(eax, edx)),
+        branches("add", |a| a.add(al, dl)),
+        branches("dec", |a| a.dec(ecx)),
+        branches("decmem", |a| a.dec(byte_ptr(esi))),
+        returned_flags(),
+    ];
 
     // A counted loop with carries.
     v.push(fixture(

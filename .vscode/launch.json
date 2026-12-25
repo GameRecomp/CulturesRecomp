@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "cultures (start menu)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/vscode/cultures",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "preLaunchTask": "build cultures"
+        },
+        {
+            "name": "cultures --game-dir ...",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/vscode/cultures",
+            "args": ["--game-dir", "${input:gameDir}"],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "preLaunchTask": "build cultures"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "gameDir",
+            "type": "promptString",
+            "description": "Folder of an installed game",
+            "default": "orig/northland/gog-en"
+        }
+    ]
+}

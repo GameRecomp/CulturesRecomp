@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+[workspace]
+resolver = "2"
+members = [
+    "app", "platform","recomp/crates/*", "runtime", "hle", "mpeg"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+publish = false
+
+[workspace.dependencies]
+rc-pe = { path = "recomp/crates/rc-pe" }
+rc-manifest = { path = "recomp/crates/rc-manifest" }
+rc-media = { path = "recomp/crates/rc-media" }
+rc-discover = { path = "recomp/crates/rc-discover" }
+rc-ir = { path = "recomp/crates/rc-ir" }
+rc-x86 = { path = "recomp/crates/rc-x86" }
+rc-emit-native = { path = "recomp/crates/rc-emit-native" }
+rc-convert = { path = "recomp/crates/rc-convert" }
+rc-emit-wasm = { path = "recomp/crates/rc-emit-wasm" }
+iced-x86 = { version = "1.22.0", default-features = false, features = ["std", "decoder", "instr_info"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.8"
+cranelift-codegen = { version = "0.137", default-features = false, features = ["std", "x86", "arm64"] }
+cranelift-frontend = { version = "0.137", default-features = false, features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Debug builds stay playable: what translates the games' code, the movie decoder and what comes
+# from outside are optimized; the runtime, HLE and platform a little (they draw every pixel), so
+# that the debugger still follows them. The program is not.
+[profile.dev.package.rc-mpeg]
+opt-level = 2
+[profile.dev.package.rc-runtime]
+opt-level = 1
+[profile.dev.package.rc-hle]
+opt-level = 1
+[profile.dev.package.rc-platform]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.rc-discover]
+opt-level = 2
+[profile.dev.package.rc-ir]
+opt-level = 2
+[profile.dev.package.rc-x86]
+opt-level = 2
+[profile.dev.package.rc-emit-native]
+opt-level = 2
+
+[profile.release]
+debug = 1
+
+# What players get: no debug information, stripped.
+[profile.dist]
+inherits = "release"
+debug = false
+strip = true
+
+[profile.release.package.rc-hle]
+codegen-units = 4

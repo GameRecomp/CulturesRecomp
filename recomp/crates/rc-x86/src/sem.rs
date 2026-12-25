@@ -33,6 +33,92 @@ pub fn lift_insn(ins: &Instruction, flow: Flow, table: Option<&[u32]>) -> Insn {
     }
 }
 
+/// The condition of the conditional jump `jcc` as a comparison of what the instruction `set`
+/// just before it compared or computed, without the flags: the statements to run first and the
+/// condition. `None` where the flags are needed.
+///
+/// Valid only if `set` is the only way to `jcc`, and nothing runs between them.
+pub(crate) fn fused_condition(set: &Instruction, jcc: &Instruction) -> Option<(Vec<S>, E)> {
+    use ConditionCode as C;
+    use Mnemonic as M;
+    let cc = jcc.condition_code();
+    let conditional = matches!(
+        jcc.mnemonic(),
+        M::Ja
+            | M::Jae
+            | M::Jb
+            | M::Jbe
+            | M::Je
+            | M::Jne
+            | M::Jg
+            | M::Jge
+            | M::Jl
+            | M::Jle
+            | M::Js
+            | M::Jns
+    );
+    if !conditional {
+        return None;
+    }
+    let m = set.mnemonic();
+    // What the flags describe: `a - b` (cmp), or the value `r` itself.
+    let compares = m == M::Cmp;
+    let logic = matches!(m, M::Test | M::And | M::Or | M::Xor);
+    let arithmetic = matches!(m, M::Add | M::Sub | M::Inc | M::Dec);
+    if !(compares || logic || arithmetic) {
+        return None;
+    }
+    let mut cx = Cx::default();
+    let d = cx.loc(set, 0).ok()?;
+    let a = cx.get(&d);
+    let w = a.width();
+    let zero = E::c(w, 0);
+    let cmp = |op, x: E, y: E| E::bin(op, w, x, y);
+    let cond = if compares {
+        let s = cx.loc(set, 1).ok()?;
+        let b = cx.get(&s);
+        match cc {
+            C::e => cmp(B::Eq, a, b),
+            C::ne => cmp(B::Ne, a, b),
+            C::b => cmp(B::Ult, a, b),
+            C::ae => cmp(B::Ule, b, a),
+            C::be => cmp(B::Ule, a, b),
+            C::a => cmp(B::Ult, b, a),
+            C::l => cmp(B::Slt, a, b),
+            C::ge => cmp(B::Sle, b, a),
+            C::le => cmp(B::Sle, a, b),
+            C::g => cmp(B::Slt, b, a),
+            C::s => cmp(B::Slt, cx.let_(sub(w, a, b)), zero),
+            C::ns => cmp(B::Sle, zero, cx.let_(sub(w, a, b))),
+            _ => return None,
+        }
+    } else {
+        // `test` writes nothing; the others have left their result in the destination.
+        let r = if m == M::Test {
+            let s = cx.loc(set, 1).ok()?;
+            let b = cx.get(&s);
+            cx.let_(and(w, a, b))
+        } else {
+            a
+        };
+        match cc {
+            C::e => cmp(B::Eq, r, zero),
+            C::ne => cmp(B::Ne, r, zero),
+            C::s => cmp(B::Slt, r, zero),
+            C::ns => cmp(B::Sle, zero, r),
+            // With CF and OF clear, as the logic instructions leave them.
+            C::be if logic => cmp(B::Eq, r, zero),
+            C::a if logic => cmp(B::Ne, r, zero),
+            C::l if logic => cmp(B::Slt, r, zero),
+            C::ge if logic => cmp(B::Sle, zero, r),
+            C::le if logic => cmp(B::Sle, r, zero),
+            C::g if logic => cmp(B::Slt, zero, r),
+            _ => return None,
+        }
+    };
+    Some((cx.stmts, cond))
+}
+
 /// Where an operand lives.
 #[derive(Debug, Clone)]
 enum Loc {
@@ -1275,6 +1361,14 @@ impl Cx {
             }
             Ok(())
         };
+        // A copy or fill repeats ECX times whatever it meets: one block for the runtime.
+        if rep.is_some() && matches!(op, M::Movsb | M::Stosb) {
+            self.stmts.push(S::Helper(Helper::RepString {
+                fill: op == M::Stosb,
+                bytes: w.bytes() as u8,
+            }));
+            return Ok(());
+        }
         match rep {
             None => step(self),
             Some(until) => {
