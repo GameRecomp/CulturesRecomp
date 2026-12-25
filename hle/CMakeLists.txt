@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: MIT
 add_library(rc_hle STATIC
     modules.c
-    dmusic/dmusic.c
-    dmusic/dls.c
-    dmusic/player.c
     dshow/dshow.c
     dplay/dplay.c
     dplay/net.c

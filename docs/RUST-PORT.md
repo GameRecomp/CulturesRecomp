@@ -27,6 +27,7 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - Left in C: `log.c` (variadic, shared with the C code) and `game.c` (goes into the one program)
   - The web and Android builds pass cargo the target; not yet tried there
 - [ ] HLE in Rust, module by module in `hle/rust/` (crate `rc-hle`, the static library the C code links)
+  - [x] dmusic (DLS synth and segment player)
   - [x] advapi32, dinput, dsound, mss32, shell32, winsock, winmm (with CD audio)
   - [ ] kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
@@ -44,3 +45,9 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 - [ ] Web player and converter in Rust
 - [ ] CI, Pages, releases, changelog, version 1.0
 - [ ] Docs: README, DEVELOPMENT, ARCHITECTURE, CLAUDE.md, ORIGINAL-BUGS
+
+## Observations
+
+- The reference pictures are not perfectly repeatable where sound is involved: one run in several differed at the
+  Saga's frame 1200 and matched when repeated. Suspected (not shown): DirectSound's play position follows the
+  host's real audio queue, on the virtual clock too.

@@ -2,7 +2,7 @@
 //! The platform (C, `platform/include/rc/`) and the parts of the HLE layer still in C.
 
 use rc_runtime::cpu::Cpu;
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 
 /// `rc_event` of `rc/platform.h`.
 #[repr(C)]
@@ -61,8 +61,43 @@ extern "C" {
     pub fn rc_pcm_gain(p: *mut Pcm, gain: f32);
     pub fn rc_pcm_clear(p: *mut Pcm);
 
+    // kernel32
+    pub fn rc_k32_guest_rel(input: *const c_char, rel: *mut c_char, cap: usize) -> bool;
+    pub fn rc_k32_find_existing(
+        rel: *const c_char,
+        host: *mut c_char,
+        is_dir: *mut bool,
+        size: *mut u64,
+    ) -> bool;
+    pub fn rc_com_register(clsid: *const c_char, create: ComCreate);
+
     // user32
     pub fn rc_post_message(hwnd: u32, message: u32, wparam: u32, lparam: u32);
     pub fn rc_add_input_observer(f: unsafe extern "C" fn(*const Event));
     pub fn rc_add_pump_hook(f: unsafe extern "C" fn(*mut Cpu));
+}
+
+/// A COM class `CoCreateInstance` can make: the guest interface pointer for `iid`, or 0.
+pub type ComCreate = unsafe extern "C" fn(*mut Cpu, u32) -> u32;
+
+/// The host file behind a guest path (the user directory's copy, else the game's).
+pub fn guest_file(path: &[u8]) -> Option<std::path::PathBuf> {
+    const MAX: usize = 1024;
+    let path = std::ffi::CString::new(path).ok()?;
+    let (mut rel, mut host) = ([0u8; MAX], [0u8; MAX]);
+    // SAFETY: buffers of the size given.
+    unsafe {
+        if !rc_k32_guest_rel(path.as_ptr(), rel.as_mut_ptr().cast(), MAX)
+            || !rc_k32_find_existing(
+                rel.as_ptr().cast(),
+                host.as_mut_ptr().cast(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        {
+            return None;
+        }
+    }
+    let n = host.iter().position(|&b| b == 0)?;
+    Some(rc_runtime::hostfs::path(&host[..n]))
 }

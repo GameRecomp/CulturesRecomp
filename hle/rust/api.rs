@@ -118,3 +118,21 @@ pub fn user_dir() -> Option<&'static [u8]> {
 pub fn guest_dir() -> Option<&'static [u8]> {
     config_string(|c| c.guest_dir)
 }
+
+/// The NUL-ended UTF-16 string at `a` as ASCII (at most `cap` characters; others become '_').
+pub fn wide(a: u32, cap: usize) -> Vec<u8> {
+    if a == 0 {
+        return Vec::new();
+    }
+    (0..cap as u32)
+        .map(|i| ld16(a + 2 * i))
+        .take_while(|&c| c != 0)
+        .map(|c| if c < 0x80 { c as u8 } else { b'_' })
+        .collect()
+}
+
+/// Make a COM class available to `CoCreateInstance`; `clsid` as "{XXXXXXXX-...}" in capitals.
+pub fn register_class(clsid: &std::ffi::CStr, create: crate::c::ComCreate) {
+    // SAFETY: a static string and a function with the signature asked for.
+    unsafe { crate::c::rc_com_register(clsid.as_ptr(), create) }
+}

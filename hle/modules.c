@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT */
 #include "ddraw/ddraw.h"
-#include "dmusic/dmusic.h"
 #include "dplay/dplay.h"
 #include "dshow/dshow.h"
 #include "gdi32/gdi32.h"
@@ -52,8 +51,6 @@ void rc_hle_ddraw(void)
     rc_register_imports(rc_ddraw_defs, rc_ddraw_count);
     rc_register_imports(rc_d3d_defs, rc_d3d_count);
 }
-
-void rc_hle_dmusic(void) { rc_dmusic_init(); }
 
 void rc_hle_dshow(void) { rc_dshow_init(); }
 
