@@ -98,3 +98,20 @@ Second round, all five games, each in a mission (12000 frames from the start on 
   its own `memcpy`.
 - Tried and dropped: swapping the targets of negated jumps (no measurable gain).
 
+Third round (same missions):
+
+| Game | before | after |
+|------|-------:|------:|
+| Cultures 1 | 31.9 s | 31.7 s |
+| Cultures 2 | 69.8 s | 66.2 s |
+| Northland | 51.7 s | 48.1 s |
+| 8th Wonder | 50.6 s | 47.3 s |
+| Saga | 48.9 s | 45.2 s |
+
+- `rc_ir::flags`: an analysis of the whole program finds the flags read after calls; functions store only those
+  at returns, so the others are mostly never computed. Switching flags off altogether was 4 to 7% faster but
+  wrong (Cultures 2 drew something else): some functions do return flags.
+- The frame is shown without an extra copy and converted by arithmetic instead of a table (about 2%).
+- First start of a game (lifting and compiling) 1.7 to 2.8 s, later starts 0.1 s.
+- Left: the translated game code (80 to 85%) and the game's own `memcpy`.
+
