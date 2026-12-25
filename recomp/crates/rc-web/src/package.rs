@@ -3,7 +3,7 @@
 //! it, the game's files from the browser's storage beside it, and the game's code translated
 //! here for that system. See `rc_convert::package`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Seek, SeekFrom, Write};
 
 use rc_convert::code::{self, PROGRAMS};
@@ -91,33 +91,86 @@ fn compile(target: Target, p: &Program) -> Result<Vec<u8>> {
     rc_emit_native::link(target, &all, &p.modules).map_err(failed)
 }
 
-/// Make the package of the stored game `key` for `system`, from the program in `template`; the
-/// name of the file in the downloads folder.
-pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
-    let target = target(system).ok_or_else(|| failed("no package for this system"))?;
-    let response = js::ask(&js_sys::global(), "fetch", &[template.into()]).await?;
-    if !js::get(&response, "ok").is_truthy() {
-        return Err(failed(format!("{template}: not on this site")));
-    }
-    let template = store::bytes(&response).await?;
+/// A stored game to go into the package.
+struct Game {
+    info: store::Info,
+    folder: JsValue,
+}
 
+async fn stored(key: &str) -> Result<Game> {
     let games = store::games().await?;
     let info = store::info(&games, key).await?;
     let top = store::dir(&games, key, false).await?;
-    let game = store::dir(&top, "game", false).await?;
+    let folder = store::dir(&top, "game", false).await?;
+    Ok(Game { info, folder })
+}
+
+/// Translate the programs of `game` for `targets` into the package; `made` holds the names of
+/// the code already there (installs in several languages share their programs).
+async fn add_code<W: Write + Seek>(
+    package: &mut Package<W>,
+    game: &Game,
+    targets: &[Target],
+    made: &mut HashSet<String>,
+) -> Result<()> {
     let mut programs = HashMap::new();
-    for (path, _) in &info.files {
+    for (path, _) in &game.info.files {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".exe") || lower.ends_with(".dll") {
-            let data = store::bytes(&store::blob(&game, path).await?).await?;
+            let data = store::bytes(&store::blob(&game.folder, path).await?).await?;
             programs.insert(lower, data);
         }
     }
     let manifests = manifests().map_err(failed)?;
     let manifest = manifests
         .iter()
-        .find(|m| m.game.id == info.id)
+        .find(|m| m.game.id == game.info.id)
         .ok_or_else(|| failed("a game the page does not know"))?;
+    let stamp = code::stamp(env!("CARGO_PKG_VERSION"), env!("RC_GIT_HASH"));
+    for exe in PROGRAMS {
+        let mut read = |n: &str| {
+            programs
+                .get(&n.replace('\\', "/").to_ascii_lowercase())
+                .cloned()
+        };
+        let binaries = code::needed(manifest, exe, &mut read);
+        if !code::holds(&binaries, exe) {
+            continue;
+        }
+        let wanted: Vec<(Target, String)> = targets
+            .iter()
+            .map(|&t| (t, code::name(&stamp, t.name(), &binaries)))
+            .filter(|(_, name)| !made.contains(name))
+            .collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        progress("lift", 0, 1);
+        let lifted = code::lift(binaries, &game.info.id).map_err(failed)?;
+        for (target, name) in wanted {
+            let blob = compile(target, &lifted)?;
+            package
+                .file(&format!("code/{name}"), &blob)
+                .map_err(failed)?;
+            made.insert(name);
+        }
+    }
+    Ok(())
+}
+
+/// Make the package of the stored games `keys` for `system`, from the program in `template`; the
+/// name of the file in the downloads folder.
+pub async fn make(keys: &[String], system: &str, template: &str) -> Result<String> {
+    let target = target(system).ok_or_else(|| failed("no package for this system"))?;
+    let response = js::ask(&js_sys::global(), "fetch", &[template.into()]).await?;
+    if !js::get(&response, "ok").is_truthy() {
+        return Err(failed(format!("{template}: not on this site")));
+    }
+    let template = store::bytes(&response).await?;
+    let mut games = Vec::new();
+    for key in keys {
+        games.push(stored(key).await?);
+    }
 
     store::clear_downloads().await?;
     let folder = store::downloads().await?;
@@ -128,7 +181,11 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
     } else {
         "zip"
     };
-    let name = format!("cultures-{key}-{system}.{end}");
+    let what = match keys {
+        [key] => key.as_str(),
+        _ => "all",
+    };
+    let name = format!("cultures-{what}-{system}.{end}");
     let handle = store::file(&folder, &name, true).await?;
     let access = js::ask(&handle, "createSyncAccessHandle", &[]).await?;
     let output = Output {
@@ -144,47 +201,28 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
     } else {
         vec![target]
     };
-    // The code, one blob for each program the install has.
-    let stamp = code::stamp(env!("CARGO_PKG_VERSION"), env!("RC_GIT_HASH"));
-    for exe in PROGRAMS {
-        let mut read = |n: &str| {
-            programs
-                .get(&n.replace('\\', "/").to_ascii_lowercase())
-                .cloned()
-        };
-        let binaries = code::needed(manifest, exe, &mut read);
-        if !code::holds(&binaries, exe) {
-            continue;
-        }
-        let names: Vec<String> = targets
-            .iter()
-            .map(|t| code::name(&stamp, t.name(), &binaries))
-            .collect();
-        progress("lift", 0, 1);
-        let lifted = code::lift(binaries, &info.id).map_err(failed)?;
-        for (&target, blob_name) in targets.iter().zip(names) {
-            let blob = compile(target, &lifted)?;
-            package
-                .file(&format!("code/{blob_name}"), &blob)
-                .map_err(failed)?;
-        }
+    let mut made = HashSet::new();
+    for game in &games {
+        add_code(&mut package, game, &targets, &mut made).await?;
     }
 
-    // The game, as the program's library has it.
-    let library = format!("library/{key}/game");
-    for dir in &info.dirs {
-        package.dir(&format!("{library}/{dir}")).map_err(failed)?;
-    }
-    let total: u64 = info.files.iter().map(|f| f.1).sum();
+    // The games, as the program's library has them.
+    let total: u64 = games.iter().flat_map(|g| &g.info.files).map(|f| f.1).sum();
     let mut done = 0;
-    for (path, size) in &info.files {
-        let blob = store::blob(&game, path).await?;
-        let data = store::bytes(&blob).await?;
-        package
-            .file(&format!("{library}/{path}"), &data)
-            .map_err(failed)?;
-        done += size;
-        progress("package", done, total);
+    for game in &games {
+        let library = format!("library/{}/game", game.info.key);
+        for dir in &game.info.dirs {
+            package.dir(&format!("{library}/{dir}")).map_err(failed)?;
+        }
+        for (path, size) in &game.info.files {
+            let blob = store::blob(&game.folder, path).await?;
+            let data = store::bytes(&blob).await?;
+            package
+                .file(&format!("{library}/{path}"), &data)
+                .map_err(failed)?;
+            done += size;
+            progress("package", done, total);
+        }
     }
     let mut output = package.finish().map_err(failed)?;
     output.flush().map_err(failed)?;

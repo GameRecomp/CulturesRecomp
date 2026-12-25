@@ -207,8 +207,27 @@ async fn templates() -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// Pack the stored game for a system and hand the file to the browser to save.
-fn download(key: String, file: String) {
+/// A row of buttons, one for each system, that download the stored games `keys` (separated by
+/// commas) with the program.
+fn download_row(parent: &JsValue, templates: &[(&str, String)], keys: &str) -> Result<()> {
+    let row = append(parent, "div", "")?;
+    class(&row, "downloads");
+    for (name, file) in templates {
+        let (keys, file) = (keys.to_string(), file.clone());
+        let take = button(&row, &format!("⬇ {name}"), move || {
+            download(keys.clone(), file.clone())
+        })?;
+        let title = tr(
+            "Download with the program, ready to play",
+            "Mit dem Programm herunterladen, spielfertig",
+        );
+        js::set(&take, "title", title);
+    }
+    Ok(())
+}
+
+/// Pack the stored games for a system and hand the file to the browser to save.
+fn download(keys: String, file: String) {
     if busy() {
         return;
     }
@@ -221,7 +240,7 @@ fn download(key: String, file: String) {
                 .map_or("", |f| f.0);
             let request = js::object(&[
                 ("kind", "package".into()),
-                ("key", key.as_str().into()),
+                ("keys", keys.as_str().into()),
                 ("system", system.into()),
                 ("template", format!("downloads/{file}").into()),
             ]);
@@ -294,21 +313,21 @@ async fn games() -> Result<()> {
             js::set(&gone, "title", tr("Remove", "Entfernen"));
             // The same game to run without a browser.
             if !templates.is_empty() {
-                let row = append(&card, "div", "")?;
-                class(&row, "downloads");
-                for (name, file) in &templates {
-                    let (key, file) = (g.key.clone(), file.clone());
-                    let take = button(&row, &format!("⬇ {name}"), move || {
-                        download(key.clone(), file.clone())
-                    })?;
-                    let title = tr(
-                        "Download this game with the program, ready to play",
-                        "Dieses Spiel mit dem Programm herunterladen, spielfertig",
-                    );
-                    js::set(&take, "title", title);
-                }
+                download_row(&card, &templates, &g.key)?;
             }
         }
+    }
+    // Every game and language in one.
+    let all = element("all");
+    js::set(&all, "textContent", "");
+    if stored.len() > 1 && !templates.is_empty() {
+        append(
+            &all,
+            "small",
+            tr("All games in one download", "Alle Spiele in einem Download"),
+        )?;
+        let keys: Vec<&str> = stored.iter().map(|g| g.key.as_str()).collect();
+        download_row(&all, &templates, &keys.join(","))?;
     }
     Ok(())
 }

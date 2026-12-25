@@ -22,7 +22,8 @@ your own copy. Nothing of the games is included or downloaded.
 - The window cannot be made smaller than 640 x 480.
 - The web page offers each added game as a download, ready to play: the program with the game's files and its
   code translated in the browser, as a zip (Windows), an AppImage (Linux) or an APK (Android). It also offers the
-  program alone for each system.
+  program alone for each system. All added games and languages also come as one
+  download.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,

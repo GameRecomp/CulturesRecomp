@@ -290,7 +290,8 @@ async fn answer(request: JsValue) {
         Some("update") => update(&js::get(&request, "key").as_string().unwrap_or_default()).await,
         Some("package") => {
             let text = |k: &str| js::get(&request, k).as_string().unwrap_or_default();
-            crate::package::make(&text("key"), &text("system"), &text("template")).await
+            let keys: Vec<String> = text("keys").split(',').map(str::to_string).collect();
+            crate::package::make(&keys, &text("system"), &text("template")).await
         }
         _ => Err(JsValue::from_str("an unknown request")),
     };

@@ -12,6 +12,9 @@ use crate::apk::{self, ApkKey, Chunked};
 use crate::appimage::{self, AppImageWriter};
 use crate::zip::{ZipWriter, read_stored};
 
+/// Room is left for the directory and the signature.
+const APK_LIMIT: u64 = (4 << 30) - (64 << 20);
+
 /// The names the program has in a template.
 const PROGRAM: [&str; 3] = ["cultures.exe", "cultures", "AppRun"];
 
@@ -117,6 +120,10 @@ impl<W: Write + Seek> Package<W> {
             Kind::Zip(zip, folder) => zip.file(&format!("{folder}{path}"), 0o644, data),
             Kind::AppImage(image) => image.file(path, 0o644, data),
             Kind::Apk(zip, list) => {
+                // Android reads no package beyond 4 GiB.
+                if zip.position() + data.len() as u64 >= APK_LIMIT {
+                    return Err("too much for one Android app: choose fewer games".into());
+                }
                 list.push_str(&format!("{} {path}\n", data.len()));
                 zip.file_aligned(&format!("assets/{path}"), 0o644, data, 4)
             }

@@ -5,9 +5,8 @@
 //! Streamed entries carry no sizes or CRC in their local header (flag bit
 //! 3) and a data descriptor after the data; entries written whole carry
 //! them up front. The central directory comes at the end, and can be built
-//! before it is written (an APK's signature covers it). Archives and
-//! entries stay below 4 GiB (no Zip64); the games' files are well within
-//! that.
+//! before it is written (an APK's signature covers it). Entries stay below
+//! 4 GiB; an archive beyond that (all games in one) gets the Zip64 records.
 
 use std::io::{self, Write};
 
@@ -15,6 +14,10 @@ const LOCAL: u32 = 0x0403_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
 const END: u32 = 0x0605_4b50;
 const DESCRIPTOR: u32 = 0x0807_4b50;
+const END64: u32 = 0x0606_4b50;
+const LOCATOR64: u32 = 0x0706_4b50;
+/// Zip 4.5: Zip64.
+const NEEDS64: u16 = 45;
 /// The name is UTF-8.
 const UTF8: u16 = 1 << 11;
 /// Sizes and CRC in a data descriptor after the data.
@@ -32,7 +35,7 @@ struct Entry {
     flags: u16,
     crc: u32,
     size: u32,
-    offset: u32,
+    offset: u64,
     mode: u32,
 }
 
@@ -42,6 +45,8 @@ pub struct ZipWriter<W: Write> {
     pos: u64,
     entries: Vec<Entry>,
     current: Option<(Entry, crc32fast::Hasher, u64)>,
+    /// Offsets and sizes from here on go into Zip64 fields.
+    limit: u64,
 }
 
 impl<W: Write> std::fmt::Debug for ZipWriter<W> {
@@ -70,6 +75,7 @@ impl<W: Write> ZipWriter<W> {
             pos: 0,
             entries: Vec::new(),
             current: None,
+            limit: u64::from(u32::MAX),
         }
     }
 
@@ -102,7 +108,7 @@ impl<W: Write> ZipWriter<W> {
         align: u32,
         known: Option<(u32, u32)>,
     ) -> io::Result<Entry> {
-        let offset = u32_of(self.pos)?;
+        let offset = self.pos;
         let flags = UTF8 | if known.is_some() { 0 } else { DESCRIBED };
         let mut extra = Vec::new();
         if align > 1 {
@@ -223,10 +229,12 @@ impl<W: Write> ZipWriter<W> {
         let mut cd = Vec::new();
         let p16 = |b: &mut Vec<u8>, v: u16| b.extend_from_slice(&v.to_le_bytes());
         let p32 = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
+        let p64 = |b: &mut Vec<u8>, v: u64| b.extend_from_slice(&v.to_le_bytes());
         for e in &self.entries {
+            let far = e.offset >= self.limit;
             p32(&mut cd, CENTRAL);
             p16(&mut cd, MADE_BY);
-            p16(&mut cd, NEEDS);
+            p16(&mut cd, if far { NEEDS64 } else { NEEDS });
             p16(&mut cd, e.flags);
             p16(&mut cd, 0);
             p16(&mut cd, 0);
@@ -235,24 +243,46 @@ impl<W: Write> ZipWriter<W> {
             p32(&mut cd, e.size);
             p32(&mut cd, e.size);
             p16(&mut cd, e.name.len() as u16);
-            p16(&mut cd, 0); // extra
+            p16(&mut cd, if far { 12 } else { 0 }); // extra
             p16(&mut cd, 0); // comment
             p16(&mut cd, 0); // disk
             p16(&mut cd, 0); // internal attributes
             p32(&mut cd, e.mode << 16);
-            p32(&mut cd, e.offset);
+            p32(&mut cd, if far { u32::MAX } else { e.offset as u32 });
             cd.extend_from_slice(&e.name);
+            if far {
+                p16(&mut cd, 0x0001); // Zip64: the offset
+                p16(&mut cd, 8);
+                p64(&mut cd, e.offset);
+            }
         }
-        let n =
-            u16::try_from(self.entries.len()).map_err(|_| io::Error::other("too many files"))?;
+        let count = self.entries.len() as u64;
+        let size = cd.len() as u64;
         let mut end = Vec::new();
+        let big = count >= 0xffff || cd_at >= self.limit || size >= self.limit;
+        if big {
+            p32(&mut end, END64);
+            p64(&mut end, 44);
+            p16(&mut end, MADE_BY);
+            p16(&mut end, NEEDS64);
+            p32(&mut end, 0);
+            p32(&mut end, 0);
+            p64(&mut end, count);
+            p64(&mut end, count);
+            p64(&mut end, size);
+            p64(&mut end, cd_at);
+            p32(&mut end, LOCATOR64);
+            p32(&mut end, 0);
+            p64(&mut end, cd_at + size);
+            p32(&mut end, 1);
+        }
         p32(&mut end, END);
         p16(&mut end, 0);
         p16(&mut end, 0);
-        p16(&mut end, n);
-        p16(&mut end, n);
-        p32(&mut end, u32_of(cd.len() as u64)?);
-        p32(&mut end, u32_of(cd_at)?);
+        p16(&mut end, if big { 0xffff } else { count as u16 });
+        p16(&mut end, if big { 0xffff } else { count as u16 });
+        p32(&mut end, if big { u32::MAX } else { size as u32 });
+        p32(&mut end, if big { u32::MAX } else { cd_at as u32 });
         p16(&mut end, 0);
         Ok((cd, end))
     }
@@ -398,5 +428,30 @@ mod tests {
             ("Cultures/Cultures", 0o755, &b"shell"[..])
         );
         assert_eq!(&e[2].data[..], b"hello world");
+    }
+
+    #[test]
+    fn a_large_archive_has_the_zip64_records() {
+        let mut z = ZipWriter::new(Vec::new());
+        // As if 4 GiB were 100 bytes.
+        z.limit = 100;
+        for i in 0..20u8 {
+            z.file(&format!("f{i}"), 0o644, &[i; 50]).unwrap();
+        }
+        let bytes = z.finish().unwrap();
+        assert!(bytes.windows(4).any(|w| w == END64.to_le_bytes()));
+        // What others make of it, where there is who can.
+        let path = std::env::temp_dir().join(format!("cultures-zip64-{}", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let run = std::process::Command::new("unzip")
+            .arg("-t")
+            .arg(&path)
+            .output();
+        if let Ok(run) = run {
+            let said = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success(), "{said}");
+            assert!(said.contains("No errors"), "{said}");
+        }
+        let _ = std::fs::remove_file(path);
     }
 }

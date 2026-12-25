@@ -7,8 +7,11 @@
 //! and the table of owners; the superblock is filled in at the end. Tables are in blocks of 8 KiB
 //! at most, each after its length (the top bit: not compressed).
 
-use std::collections::BTreeMap;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Seek, SeekFrom, Write};
+
+use sha2::{Digest, Sha256};
 
 const MAGIC: u32 = 0x7371_7368;
 const SUPER: u64 = 96;
@@ -22,13 +25,15 @@ const NONE: u64 = u64::MAX;
 const PLAIN: u32 = 1 << 24;
 const FOLDER: u16 = 1;
 const FILE: u16 = 2;
+/// A file's inode with room for a place beyond 4 GiB.
+const LONG_FILE: u16 = 9;
 /// A folder's inode with room for a long list.
 const LONG_FOLDER: u16 = 8;
 /// Entries behind one head of a folder's list.
 const RUN: u32 = 256;
 
 enum Node {
-    File { mode: u16, at: u32, size: u32 },
+    File { mode: u16, at: u64, size: u32 },
     Folder(BTreeMap<String, Node>),
 }
 
@@ -102,6 +107,8 @@ struct Tables {
     inodes: Table,
     lists: Table,
     numbers: u32,
+    /// Files from here on take the long inode.
+    far: u64,
 }
 
 impl Tables {
@@ -118,10 +125,20 @@ impl Tables {
             &Node::File { mode, at, size } => {
                 self.numbers += 1;
                 let (block, offset) = self.inodes.place();
-                let mut out = inode(FILE, mode, self.numbers);
-                // Where its data begins, no fragment, its size, the sizes of its blocks.
-                for v in [at, u32::MAX, 0, size] {
-                    out.extend(v.to_le_bytes());
+                let far = at >= self.far;
+                let mut out = inode(if far { LONG_FILE } else { FILE }, mode, self.numbers);
+                // Where its data begins and its size, no fragment, then the sizes of its blocks.
+                if far {
+                    out.extend(at.to_le_bytes());
+                    out.extend(u64::from(size).to_le_bytes());
+                    out.extend(0u64.to_le_bytes()); // no holes
+                    for v in [1, u32::MAX, 0, u32::MAX] {
+                        out.extend(v.to_le_bytes());
+                    }
+                } else {
+                    for v in [at as u32, u32::MAX, 0, size] {
+                        out.extend(v.to_le_bytes());
+                    }
                 }
                 let mut left = u64::from(size);
                 while left > 0 {
@@ -208,6 +225,9 @@ pub struct AppImageWriter<W: Write + Seek> {
     /// Bytes of the image so far.
     pos: u64,
     root: BTreeMap<String, Node>,
+    /// Where each content already is: files the installs share are stored once.
+    stored: HashMap<[u8; 32], u64>,
+    far: u64,
 }
 
 impl<W: Write + Seek> AppImageWriter<W> {
@@ -219,6 +239,8 @@ impl<W: Write + Seek> AppImageWriter<W> {
             start: runtime.len() as u64,
             pos: SUPER,
             root: BTreeMap::new(),
+            stored: HashMap::new(),
+            far: u64::from(u32::MAX),
         })
     }
 
@@ -246,9 +268,16 @@ impl<W: Write + Seek> AppImageWriter<W> {
 
     pub fn file(&mut self, path: &str, mode: u16, data: &[u8]) -> io::Result<()> {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let (at, size) = (u32_of(self.pos)?, u32_of(data.len() as u64)?);
-        self.out.write_all(data)?;
-        self.pos += data.len() as u64;
+        let size = u32_of(data.len() as u64)?;
+        let at = match self.stored.entry(Sha256::digest(data).into()) {
+            Entry::Occupied(e) => *e.get(),
+            Entry::Vacant(e) => {
+                let at = *e.insert(self.pos);
+                self.out.write_all(data)?;
+                self.pos += data.len() as u64;
+                at
+            }
+        };
         Self::folder(&mut self.root, folder)?
             .insert(name.to_string(), Node::File { mode, at, size });
         Ok(())
@@ -258,7 +287,10 @@ impl<W: Write + Seek> AppImageWriter<W> {
     pub fn finish(mut self) -> io::Result<W> {
         let root = Node::Folder(std::mem::take(&mut self.root));
         let count = Tables::count(&root);
-        let mut tables = Tables::default();
+        let mut tables = Tables {
+            far: self.far,
+            ..Tables::default()
+        };
         // The root's folder above is none: one past the last number.
         let root = tables.node(&root, count + 1)?;
         let inode_table = self.pos;
@@ -272,7 +304,6 @@ impl<W: Write + Seek> AppImageWriter<W> {
         let owner_table = inode_table + after.len() as u64;
         after.extend(owner_block.to_le_bytes());
         let end = inode_table + after.len() as u64;
-        u32_of(end)?;
         after.resize(after.len() + (end.next_multiple_of(4096) - end) as usize, 0);
         self.out.write_all(&after)?;
 
@@ -392,9 +423,14 @@ mod tests {
     fn a_tree_is_written() {
         let large: Vec<u8> = (0..300_000).map(|i| (i % 251) as u8).collect();
         let mut w = AppImageWriter::new(&runtime(), Cursor::new(Vec::new())).unwrap();
+        // As if 4 GiB were 200 000 bytes.
+        w.far = 200_000;
         w.file("AppRun", 0o755, b"program").unwrap();
         w.file("library/a/game/large.bin", 0o644, &large).unwrap();
         w.dir("library/a/game/empty").unwrap();
+        let size = w.pos;
+        w.file("library/b/game/large.bin", 0o644, &large).unwrap();
+        assert_eq!(w.pos, size);
         // Enough files for several blocks of inodes and heads of lists.
         for i in 0..700 {
             w.file(&format!("library/many/{i:04}"), 0o644, &[i as u8; 3])
@@ -423,6 +459,7 @@ mod tests {
             let out = folder.join("out");
             assert!(std::fs::read(out.join("library/a/game/large.bin")).unwrap() == large);
             assert!(out.join("library/a/game/empty").is_dir());
+            assert!(std::fs::read(out.join("library/b/game/large.bin")).unwrap() == large);
             assert_eq!(
                 std::fs::read_dir(out.join("library/many")).unwrap().count(),
                 700
