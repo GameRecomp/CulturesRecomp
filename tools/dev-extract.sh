@@ -75,7 +75,7 @@ case "${media,,}" in
 esac
 
 echo "extracted to $dest"
-recomp="$root/recomp/target/release/recomp"
+recomp="$root/target/release/recomp"
 if [[ -x "$recomp" ]]; then
   "$recomp" identify --games "$root/games" "$dest" | tail -n 3
 fi

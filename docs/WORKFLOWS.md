@@ -11,7 +11,7 @@ Put your own copies into `orig/` (git-ignored). Either form works:
 Check what you have:
 
 ```sh
-cargo run --release --manifest-path recomp/Cargo.toml -- identify orig/
+cargo run --release -- identify orig/
 ```
 
 Every recognised file is printed with its game, variant and role. Unknown executables are reported as
@@ -24,7 +24,7 @@ size only**. Do not attach the file.
 medium by its hash, unpacks it to `orig/<game>/<variant>/` and verifies every pinned binary:
 
 ```sh
-recomp=recomp/target/release/recomp
+recomp=target/release/recomp
 $recomp extract orig/setup_cultures_2.1.0.12.exe           # → orig/cultures1/gog-en/
 $recomp extract "orig/Cultures (Gold Edition).iso"         # → orig/cultures1/gold-de/
 $recomp extract "orig/Cultures Saga.zip"                   # → orig/saga/retail-de/
@@ -103,9 +103,9 @@ targets are not part of `all`; each lifted binary is compiled once and shared be
 ## Differential tests
 
 ```sh
-cargo run --release --manifest-path recomp/Cargo.toml -p rc-difftest                # all forms, 12 states each
-recomp/target/release/difftest --only "shld" --states 200                           # one kind, more states
-recomp/target/release/difftest --states 1 --coverage orig/cultures1/gog-en/Cultures.exe   # every form tested?
+cargo run --release -p rc-difftest                # all forms, 12 states each
+target/release/difftest --only "shld" --states 200                           # one kind, more states
+target/release/difftest --states 1 --coverage orig/cultures1/gog-en/Cultures.exe   # every form tested?
 ```
 
 The difftest needs clang (`-m32 -nostdlib`, no 32-bit libc) and an x86-64 Linux host, and writes to
@@ -114,8 +114,8 @@ The difftest needs clang (`-m32 -nostdlib`, no 32-bit libc) and an x86-64 Linux 
 ## Converting in one step
 
 ```sh
-CMAKE_PREFIX_PATH=<your SDL3 prefix> recomp/target/release/recomp convert orig/setup_northland_2.1.0.9.exe
-recomp/target/release/recomp convert orig/cultures1/gog-en          # an installed (or already unpacked) folder
+CMAKE_PREFIX_PATH=<your SDL3 prefix> target/release/recomp convert orig/setup_northland_2.1.0.9.exe
+target/release/recomp convert orig/cultures1/gog-en          # an installed (or already unpacked) folder
 out/northland/play.sh                                               # starts it with the unpacked game files
 ```
 
@@ -281,11 +281,10 @@ their shells. Without generated code, each game shell builds and only reports th
 ## Rust toolchain
 
 ```sh
-cd recomp
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo test -- --ignored        # tests that need your files in ../orig/
+cargo test -- --ignored        # tests that need your files in orig/
 ```
 
 ## Before committing

@@ -33,8 +33,7 @@
 set(RC_GENERATED_DIR "${PROJECT_SOURCE_DIR}/generated" CACHE PATH "Where `recomp lift` writes C")
 option(RC_AUTO_LIFT "Lift a game's code while configuring and again when the lifter or its manifest changed" ON)
 
-set(RC_RECOMP_DIR "${PROJECT_SOURCE_DIR}/recomp")
-set(RC_RECOMP "${RC_RECOMP_DIR}/target/release/recomp${CMAKE_EXECUTABLE_SUFFIX}")
+set(RC_RECOMP "${PROJECT_SOURCE_DIR}/target/release/recomp${CMAKE_EXECUTABLE_SUFFIX}")
 find_program(RC_CARGO cargo)
 
 # The installs of game `id` to lift, in `out`: <ID>_GAME_DIRS, or the default (see above).
@@ -75,7 +74,7 @@ function(rc_recomp_target)
   add_custom_target(recomp_cli
     # Without Make's jobserver variables, which cargo cannot use from a recipe (it warns).
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MAKEFLAGS --unset=MFLAGS
-            "${RC_CARGO}" build --release --quiet -p rc-cli --manifest-path "${RC_RECOMP_DIR}/Cargo.toml"
+            "${RC_CARGO}" build --release --quiet -p rc-cli --manifest-path "${PROJECT_SOURCE_DIR}/Cargo.toml"
     BYPRODUCTS "${RC_RECOMP}"
     COMMENT "Building recomp (cargo)"
     USES_TERMINAL)
@@ -86,7 +85,7 @@ function(rc_recomp_now ok)
   get_property(state GLOBAL PROPERTY RC_RECOMP_NOW)
   if(NOT state)
     execute_process(
-      COMMAND "${RC_CARGO}" build --release --quiet -p rc-cli --manifest-path "${RC_RECOMP_DIR}/Cargo.toml"
+      COMMAND "${RC_CARGO}" build --release --quiet -p rc-cli --manifest-path "${PROJECT_SOURCE_DIR}/Cargo.toml"
       RESULT_VARIABLE failed)
     if(failed)
       set(state FAILED)

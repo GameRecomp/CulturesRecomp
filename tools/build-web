@@ -18,11 +18,11 @@ cd "$(git rev-parse --show-toplevel)"
 site=${1:?site directory}
 templates=${2:-}
 web_shell=${3:-}
-cargo build --release --target wasm32-unknown-unknown -p rc-web --manifest-path recomp/Cargo.toml ${CARGO_FLAGS:-}
+cargo build --release --target wasm32-unknown-unknown -p rc-web ${CARGO_FLAGS:-}
 rm -rf "$site"
 mkdir -p "$site/templates"
 wasm-bindgen --target web --no-typescript --out-dir "$site" \
-    recomp/target/wasm32-unknown-unknown/release/rc_web.wasm
+    target/wasm32-unknown-unknown/release/rc_web.wasm
 cp web/index.html web/app.js web/games.js web/worker.js web/style.css web/play.html web/play.js "$site/"
 cp tools/icons/cultures1.svg tools/icons/cultures2.svg tools/icons/northland.svg tools/icons/eighthwonder.svg tools/icons/saga.svg "$site/"
 # The version (tools/version) in the page's footer.

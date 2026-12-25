@@ -187,13 +187,13 @@ jobs:
           path: build/shells
       - name: shell templates
         run: |
-          cargo build --release --manifest-path recomp/Cargo.toml -p rc-cli
+          cargo build --release -p rc-cli
           mkdir -p build/templates
           on() { jq -e ".$1" platforms.json > /dev/null; }
           # Each game's template per system: <Stem>-<system>.zip.
           for g in cultures1 cultures2 northland eighthwonder saga; do
             . tools/game-info "$g"
-            t() { recomp/target/release/recomp template --game "$g" --system "$@"; }
+            t() { target/release/recomp template --game "$g" --system "$@"; }
             if on linux; then
               t linux --shell "build/shells/shell-linux/$GAME_STEM.AppImage" --out "build/templates/$GAME_STEM-linux.zip"
             fi
@@ -236,23 +236,23 @@ jobs:
           CARGO_PROFILE_RELEASE_STRIP: 'true'
         run: |
           mkdir -p build/recomp
-          b() { cargo build --release --manifest-path recomp/Cargo.toml -p rc-cli "$@"; }
+          b() { cargo build --release -p rc-cli "$@"; }
           case "${{ matrix.system }}" in
             windows)
               # The C runtime linked in, so that no Visual C++
               # redistributable is needed.
               RUSTFLAGS="-C target-feature=+crt-static" b
-              cp recomp/target/release/recomp.exe build/recomp/ ;;
+              cp target/release/recomp.exe build/recomp/ ;;
             macos)
               # One program for Apple silicon and Intel Macs.
               b --target aarch64-apple-darwin
               b --target x86_64-apple-darwin
               lipo -create -output build/recomp/recomp \
-                recomp/target/aarch64-apple-darwin/release/recomp \
-                recomp/target/x86_64-apple-darwin/release/recomp ;;
+                target/aarch64-apple-darwin/release/recomp \
+                target/x86_64-apple-darwin/release/recomp ;;
             *)
               b
-              cp recomp/target/release/recomp build/recomp/ ;;
+              cp target/release/recomp build/recomp/ ;;
           esac
       - uses: actions/upload-artifact@v4
         with:

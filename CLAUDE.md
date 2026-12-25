@@ -81,11 +81,11 @@ orig/                      the user's game media (git-ignored): 10 GOG installer
 ## Commands
 
 ```sh
-cd recomp && cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
+cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
 cargo test --release -p rc-cli -- --ignored   # against the media and extracted binaries in orig/
-recomp/target/release/recomp discover -v orig/cultures1/gog-en/Cultures.exe
-recomp/target/release/recomp lift orig/cultures1/gog-en/Cultures.exe   # then build: links the lifted code
-cargo run --release --manifest-path recomp/Cargo.toml -p rc-difftest  # lifted C vs the real CPU
+target/release/recomp discover -v orig/cultures1/gog-en/Cultures.exe
+target/release/recomp lift orig/cultures1/gog-en/Cultures.exe   # then build: links the lifted code
+cargo run --release -p rc-difftest  # lifted C vs the real CPU
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 cmake --preset ci  && cmake --build --preset ci  && ctest --preset ci     # warnings as errors, no SDL3
 tools/audit.sh

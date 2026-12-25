@@ -5,7 +5,7 @@
 # Build output
 /build/
 /out/
-/recomp/target/
+/target/
 target/
 # Editors / OS
 .vscode/

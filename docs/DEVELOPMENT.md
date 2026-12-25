@@ -64,24 +64,24 @@ Requirements: CMake ≥ 3.25, a C11 compiler, Rust (stable), and optionally SDL3
 
 ```sh
 # Recompiler toolchain (Rust)
-cargo build --release --manifest-path recomp/Cargo.toml
-cargo test --manifest-path recomp/Cargo.toml
+cargo build --release
+cargo test
 
 # Identify your game files (installers, ISO, or an installed folder)
-recomp/target/release/recomp identify orig/
+target/release/recomp identify orig/
 
 # Unpack one (→ orig/<game>/<variant>/, binaries verified)
-recomp/target/release/recomp extract orig/setup_cultures_2.1.0.12.exe
+target/release/recomp extract orig/setup_cultures_2.1.0.12.exe
 
 # Or everything in one step: unpack, lift, build → out/cultures1/play.sh
-recomp/target/release/recomp convert orig/setup_cultures_2.1.0.12.exe
+target/release/recomp convert orig/setup_cultures_2.1.0.12.exe
 
 # Without a compiler, as the converter page: a package for a system from its shell template
 # (templates come from CI, or `recomp template`; see docs/WORKFLOWS.md)
-recomp/target/release/recomp convert --system linux --templates build/templates orig/setup_cultures_2.1.0.12.exe
+target/release/recomp convert --system linux --templates build/templates orig/setup_cultures_2.1.0.12.exe
 
 # Lift it (→ generated/cultures1/…, never committed)
-recomp/target/release/recomp lift orig/cultures1/gog-en/Cultures.exe
+target/release/recomp lift orig/cultures1/gog-en/Cultures.exe
 
 # Runtime, HLE and game shells (C)
 cmake --preset dev

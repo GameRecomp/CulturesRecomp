@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "2"
-members = ["crates/*"]
+members = ["recomp/crates/*"]
 
 [workspace.package]
 version = "0.0.1"
@@ -11,16 +11,16 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
-rc-pe = { path = "crates/rc-pe" }
-rc-manifest = { path = "crates/rc-manifest" }
-rc-media = { path = "crates/rc-media" }
-rc-discover = { path = "crates/rc-discover" }
-rc-ir = { path = "crates/rc-ir" }
-rc-x86 = { path = "crates/rc-x86" }
-rc-emit-c = { path = "crates/rc-emit-c" }
-rc-emit-native = { path = "crates/rc-emit-native" }
-rc-convert = { path = "crates/rc-convert" }
-rc-emit-wasm = { path = "crates/rc-emit-wasm" }
+rc-pe = { path = "recomp/crates/rc-pe" }
+rc-manifest = { path = "recomp/crates/rc-manifest" }
+rc-media = { path = "recomp/crates/rc-media" }
+rc-discover = { path = "recomp/crates/rc-discover" }
+rc-ir = { path = "recomp/crates/rc-ir" }
+rc-x86 = { path = "recomp/crates/rc-x86" }
+rc-emit-c = { path = "recomp/crates/rc-emit-c" }
+rc-emit-native = { path = "recomp/crates/rc-emit-native" }
+rc-convert = { path = "recomp/crates/rc-convert" }
+rc-emit-wasm = { path = "recomp/crates/rc-emit-wasm" }
 iced-x86 = { version = "1.22.0", default-features = false, features = ["std", "decoder", "instr_info"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -34,3 +34,9 @@ unsafe_code = "forbid"
 
 [profile.release]
 debug = 1
+
+# What players get: no debug information, stripped.
+[profile.dist]
+inherits = "release"
+debug = false
+strip = true
