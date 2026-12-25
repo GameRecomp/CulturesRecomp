@@ -57,6 +57,9 @@ points = [
     0x004c1546, # options: video tab: "Software"
     0x004c1571, # options: video tab: "Hardware" is being made
     0x004c116b, # options: a button made above is added
+    0x004025f7, # pictures: the loading screen is stretched to the screen
+    0x00402c72, # pictures: the title and pre pictures is stretched to the screen
+    0x00490e94, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
@@ -79,6 +82,9 @@ points = [
     0x004bf8fe, # options: video tab: "Software"
     0x004bf929, # options: video tab: "Hardware" is being made
     0x004bf524, # options: a button made above is added
+    0x00402563, # pictures: the loading screen is stretched to the screen
+    0x00402bdf, # pictures: the title and pre pictures is stretched to the screen
+    0x0048fb0d, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
@@ -99,6 +105,9 @@ points = [
     0x004bf859, # options: video tab: "Software"
     0x004bf884, # options: video tab: "Hardware" is being made
     0x004bf47f, # options: a button made above is added
+    0x00402533, # pictures: the loading screen is stretched to the screen
+    0x00402baf, # pictures: the title and pre pictures is stretched to the screen
+    0x0048fac8, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
@@ -119,6 +128,9 @@ points = [
     0x004c14ca, # options: video tab: "Software"
     0x004c14f5, # options: video tab: "Hardware" is being made
     0x004c10ef, # options: a button made above is added
+    0x004025c7, # pictures: the loading screen is stretched to the screen
+    0x00402c42, # pictures: the title and pre pictures is stretched to the screen
+    0x00490e36, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
@@ -139,6 +151,9 @@ points = [
     0x004bf859, # options: video tab: "Software"
     0x004bf884, # options: video tab: "Hardware" is being made
     0x004bf47f, # options: a button made above is added
+    0x00402533, # pictures: the loading screen is stretched to the screen
+    0x00402baf, # pictures: the title and pre pictures is stretched to the screen
+    0x0048fac8, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]

@@ -35,6 +35,69 @@ pub(crate) struct Video {
     last: Vec<u32>,
     last_size: (i32, i32),
     area_override: (i32, i32),
+    /// The proportions of the picture the program stretches into its next frame.
+    picture: Option<(u32, u32)>,
+    /// Some pixels of the last frame with such a picture.
+    shown: Vec<u32>,
+    /// What of the frame is shown, and in which proportions.
+    view: View,
+    /// The rows a video's frames had cut off last.
+    bars: i32,
+}
+
+/// The part of the frame shown (`rows` cut off above and below) in a box of the proportions
+/// `size`; (0, 0) for the whole frame in its own.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct View {
+    rows: i32,
+    size: (i32, i32),
+}
+
+/// The size of the movies' frames: the games switch to it to play one.
+const MOVIE: (i32, i32) = (640, 480);
+
+/// The rows above and below a movie's picture, for one of 640 x 360 and of 640 x 400.
+const BARS: [i32; 2] = [60, 40];
+
+/// The black rows to cut off a movie's frame, after `last` rows were cut off the one before.
+/// Many movies are 640 x 480 with a wider picture and black above and below; others, and some
+/// scenes of those, fill the frame.
+fn movie_bars(frame: &[u32], last: i32) -> i32 {
+    let (w, h) = (MOVIE.0 as usize, MOVIE.1 as usize);
+    let lit = |y: i32| {
+        let row = &frame[y as usize * w..][..w];
+        let bright = |p: &&u32| p.to_le_bytes()[..3].iter().any(|&c| c > 8);
+        row.iter().step_by(2).filter(bright).count()
+    };
+    // One row of tolerance beside the picture.
+    let dark = |bars: i32| {
+        (0..bars - 1)
+            .chain(h as i32 - bars + 1..h as i32)
+            .all(|y| lit(y) <= 3)
+    };
+    if (0..h as i32).all(|y| lit(y) <= 3) {
+        return last;
+    }
+    // A picture's edge: bright across much of the width.
+    let edges = |bars: i32| lit(bars) > w / 4 && lit(h as i32 - 1 - bars) > w / 4;
+    match BARS.into_iter().find(|&b| dark(b) && edges(b)) {
+        Some(bars) => bars,
+        // A dim scene: as before.
+        None if last > 0 && dark(last) => last,
+        None => 0,
+    }
+}
+
+/// Pixels spread over a frame.
+fn samples(frame: &[u32]) -> impl Iterator<Item = u32> + '_ {
+    frame.iter().step_by(1009).copied()
+}
+
+/// Whether `frame` still holds the picture `shown` was taken from: most of its samples.
+fn same_picture(shown: &[u32], frame: &[u32]) -> bool {
+    !shown.is_empty()
+        && shown.len() == samples(frame).count()
+        && samples(frame).zip(shown).filter(|(a, b)| a == *b).count() * 10 >= shown.len() * 9
 }
 
 pub(crate) static VIDEO: Global<Option<Video>> = Global::new(None);
@@ -60,6 +123,10 @@ pub(crate) fn video() -> &'static mut Video {
         last: Vec::new(),
         last_size: (0, 0),
         area_override: (0, 0),
+        picture: None,
+        shown: Vec::new(),
+        view: View::default(),
+        bars: 0,
     })
 }
 
@@ -95,6 +162,10 @@ impl Video {
         } else {
             SDL_SCALEMODE_NEAREST
         };
+        let size = match self.view.size {
+            (0, _) | (_, 0) => self.frame,
+            size => size,
+        };
         let presentation = if self.display.scale > 0 {
             SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
         } else {
@@ -103,12 +174,7 @@ impl Video {
         // SAFETY: our texture and renderer.
         unsafe {
             SDL_SetTextureScaleMode(self.texture, filter);
-            SDL_SetRenderLogicalPresentation(
-                self.renderer,
-                self.frame.0,
-                self.frame.1,
-                presentation,
-            )
+            SDL_SetRenderLogicalPresentation(self.renderer, size.0, size.1, presentation)
         }
     }
 
@@ -604,6 +670,66 @@ pub fn present_swap(frame: &mut Vec<u32>, width: i32, height: i32) {
     show_kept(width, height);
 }
 
+/// The frame's size, as the program set it.
+pub fn frame_size() -> (u32, u32) {
+    let (w, h) = video().frame;
+    (w as u32, h as u32)
+}
+
+/// The next frame holds a picture of `width` x `height` stretched over all of it: show it in
+/// those proportions.
+pub fn picture_next(width: u32, height: u32) {
+    video().picture = Some((width, height));
+}
+
+impl Video {
+    /// The view of a new frame.
+    fn choose_view(&mut self) {
+        let (w, h) = self.frame;
+        let view = if let Some((pw, ph)) = self.picture.take() {
+            let height = (i64::from(w) * i64::from(ph) / i64::from(pw.max(1))) as i32;
+            self.shown = samples(&self.last).collect();
+            View {
+                rows: 0,
+                size: (w, height),
+            }
+        } else if same_picture(&self.shown, &self.last) {
+            // Presented again without being drawn anew (or only a little changed).
+            return;
+        } else if self.frame == MOVIE && self.last.len() == (w * h) as usize {
+            self.shown.clear();
+            self.bars = movie_bars(&self.last, self.bars);
+            View {
+                rows: self.bars,
+                size: (w, h - 2 * self.bars),
+            }
+        } else {
+            self.shown.clear();
+            self.bars = 0;
+            View::default()
+        };
+        if view != self.view {
+            self.view = view;
+            self.apply_presentation();
+        }
+    }
+
+    /// The kept frame's part that is shown, onto the whole of the presentation.
+    ///
+    /// # Safety
+    /// The renderer and the texture exist.
+    unsafe fn copy_view(&self) {
+        let part = SDL_FRect {
+            x: 0.0,
+            y: self.view.rows as f32,
+            w: self.frame.0 as f32,
+            h: (self.frame.1 - 2 * self.view.rows) as f32,
+        };
+        // SAFETY: the caller's.
+        unsafe { SDL_RenderTexture(self.renderer, self.texture, &part, std::ptr::null()) };
+    }
+}
+
 /// The kept frame, of this size, onto the window.
 fn show_kept(width: i32, height: i32) {
     let v = video();
@@ -611,6 +737,7 @@ fn show_kept(width: i32, height: i32) {
     if v.renderer.is_null() || (width, height) != v.frame {
         return;
     }
+    v.choose_view();
     // SAFETY: our texture of the frame's size, and that many pixels.
     unsafe {
         SDL_UpdateTexture(
@@ -621,7 +748,7 @@ fn show_kept(width: i32, height: i32) {
         );
         SDL_SetRenderDrawColor(v.renderer, 0, 0, 0, 255);
         SDL_RenderClear(v.renderer);
-        SDL_RenderTexture(v.renderer, v.texture, std::ptr::null(), std::ptr::null());
+        v.copy_view();
         SDL_RenderPresent(v.renderer);
     }
     v.follow_cursor();
@@ -676,7 +803,7 @@ pub(crate) fn render_last() {
             v.last.as_ptr().cast(),
             v.frame.0 * 4,
         );
-        SDL_RenderTexture(v.renderer, v.texture, std::ptr::null(), std::ptr::null());
+        v.copy_view();
     }
 }
 
@@ -702,4 +829,43 @@ pub(crate) fn toggle_fullscreen() {
     d.fullscreen = !d.fullscreen;
     display(&d);
     settings::display_store();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame lit but for `bars` rows above and below, lit rows `from..to` of those too.
+    fn frame(bars: usize, extra: std::ops::Range<usize>) -> Vec<u32> {
+        (0..480)
+            .flat_map(|y| {
+                let lit = (bars..480 - bars).contains(&y) || extra.contains(&y);
+                std::iter::repeat_n(if lit { 0x80_8080 } else { 0 }, 640)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_picture_stays_while_the_frame_does() {
+        let picture: Vec<u32> = (0..100_000).collect();
+        let shown: Vec<u32> = samples(&picture).collect();
+        assert!(same_picture(&shown, &picture));
+        assert!(!same_picture(&shown, &vec![0; 100_000]));
+        assert!(!same_picture(&shown, &picture[..50_000]));
+        assert!(!same_picture(&[], &picture));
+    }
+
+    #[test]
+    fn a_movies_bars_are_cut_off() {
+        assert_eq!(movie_bars(&frame(60, 0..0), 0), 60);
+        assert_eq!(movie_bars(&frame(40, 0..0), 60), 40);
+        assert_eq!(movie_bars(&frame(0, 0..0), 60), 0);
+        // A black frame and a dim one keep what was.
+        assert_eq!(movie_bars(&frame(240, 0..0), 60), 60);
+        assert_eq!(movie_bars(&frame(240, 200..280), 60), 60);
+        // A dark top alone is no letterbox.
+        assert_eq!(movie_bars(&frame(100, 0..0), 0), 0);
+        // Something in a bar shows the whole frame.
+        assert_eq!(movie_bars(&frame(60, 10..20), 60), 0);
+    }
 }

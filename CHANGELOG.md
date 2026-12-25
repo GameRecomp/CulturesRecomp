@@ -11,6 +11,8 @@ your own copy. Nothing of the games is included or downloaded.
   or an installed folder; its code is translated on the first start.
 - A game can be added in several languages; the system's is preselected, else English. Files two installs share
   are stored once.
+- On a wide screen the pictures before the main menu and the loading screen keep their shape, with black at the
+  sides; movies are shown without the black bars built into them.
 - The web page also offers the program for each system to download.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.

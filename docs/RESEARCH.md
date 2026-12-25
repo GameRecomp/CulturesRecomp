@@ -347,6 +347,18 @@ then has each size once. `settings.ini`'s `resolution` (`window x1` to `x3`: the
   `game.ini` back. There is no in-game resolution choice and no path that changes the size later, so the size of
   the window when the game starts is the one it plays at; a later resize scales the picture.
 
+## Fixed pictures and movies on a wide screen
+
+- The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)
+  with one software stretch onto a bitmap of the screen's size; the main menu's background uses it too. Points at
+  the other calls (`app/src/patches/pictures.rs`, found by the function's first instructions, all builds) have the
+  next frame shown in the bitmap's proportions. The title picture is presented once more while the menu loads,
+  without being drawn: the view stays while the frame does.
+- The movies are 640 x 480. Measured over the files (`ffmpeg`, 4 frames a second): Cultures 2's and Northland's are
+  640 x 360 between black bars (some scenes full), 8th Wonder's intro 640 x 400, Cultures 1's full. The bars are
+  found frame by frame (`movie_bars`, platform/rust/video.rs). Cultures 2's movies have not been watched in the
+  program since.
+
 ## Cultures 1 in 16-bit colour
 
 Cultures 1 runs its menus in 16-bit modes and a mission in the mode of its settings (`Screen Resolution X/Y`,

@@ -49,6 +49,9 @@ points = [
     0x004af039, # options: video tab: "Software"
     0x004af064, # options: video tab: "Hardware" is being made
     0x004af443, # options: a button made above is added
+    0x004025a6, # pictures: the loading screen is stretched to the screen
+    0x004033ed, # pictures: the title and pre pictures is stretched to the screen
+    0x004828fe, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
@@ -71,6 +74,9 @@ points = [
     0x004af00c, # options: video tab: "Software"
     0x004af037, # options: video tab: "Hardware" is being made
     0x004af416, # options: a button made above is added
+    0x00402576, # pictures: the loading screen is stretched to the screen
+    0x004033bd, # pictures: the title and pre pictures is stretched to the screen
+    0x004828c9, # pictures: the text screen is stretched to the screen
 ]
 
 [[binary]]
