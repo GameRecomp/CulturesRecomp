@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The program as an AppImage, without any game: what Linux users download, and what the web page
+# puts a game into.
+#
+#   tools/build-appimage PROGRAM OUT.AppImage
+#
+# The AppImage project's runtime for this machine is downloaded once into target/ (or RUNTIME).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+program=${1:?the program}
+out=${2:?the AppImage}
+runtime=${RUNTIME:-target/appimage-runtime-$(uname -m)}
+if [ ! -f "$runtime" ]; then
+    mkdir -p "$(dirname "$runtime")"
+    curl -fsSL -o "$runtime" \
+        "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$(uname -m)"
+fi
+cargo run --quiet --release -p rc-cli -- appimage "$runtime" "$program" tools/icons/cultures1.svg "$out"
+chmod +x "$out"
+echo "build-appimage: $out ($(du -h "$out" | cut -f1))"

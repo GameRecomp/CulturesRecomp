@@ -6,7 +6,7 @@
 #   tools/build-web SITE_DIR [PROGRAMS_DIR]
 #
 # With PROGRAMS_DIR the page offers downloads of the program for the systems of platforms.json:
-# cultures-<system>.zip, .tar.gz or .apk from that folder. A system without its file, or false in
+# cultures-<system>.zip, .AppImage, .tar.gz or .apk from that folder. A system without its file, or false in
 # platforms.json, is shown as not available.
 #
 # Needs emsdk's environment (emcc), the Rust targets wasm32-unknown-unknown and
@@ -50,7 +50,7 @@ from pathlib import Path
 site, programs = Path(sys.argv[1]), Path(sys.argv[2])
 offered = {}
 for system, on in json.loads(Path('platforms.json').read_text()).items():
-    files = [programs / f'cultures-{system}{end}' for end in ('.zip', '.tar.gz', '.apk')]
+    files = [programs / f'cultures-{system}{end}' for end in ('.zip', '.AppImage', '.tar.gz', '.apk')]
     found = next((f for f in files if f.is_file()), None) if on else None
     if found:
         shutil.copy(found, site / 'downloads')

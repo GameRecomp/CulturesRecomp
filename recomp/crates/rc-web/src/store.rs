@@ -89,6 +89,11 @@ impl Writer {
         Writer { access, at: 0 }
     }
 
+    /// The next write goes to `at`.
+    pub fn seek(&mut self, at: u64) {
+        self.at = at;
+    }
+
     pub fn begin(&mut self) -> std::result::Result<(), String> {
         self.at = 0;
         js::call(&self.access, "truncate", &[0.into()])

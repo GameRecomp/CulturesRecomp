@@ -36,6 +36,11 @@ jobs:
         shell: bash
         run: |
           dir=cultures-${{ matrix.name }}
+          # Linux: one file, which the web page can put a game into.
+          if [ "$RUNNER_OS" = Linux ]; then
+            tools/build-appimage target/dist/cultures "$dir.AppImage"
+            exit
+          fi
           mkdir "$dir"
           cp README.md LICENSE CHANGELOG.md "$dir/"
           if [ "$RUNNER_OS" = Windows ]; then
@@ -51,6 +56,7 @@ jobs:
           path: |
             cultures-*.zip
             cultures-*.tar.gz
+            cultures-*.AppImage
           if-no-files-found: error
 
   android:

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! `recomp`: the Cultures recompiler command line.
 //!
-//! Commands: `identify`, `info`, `list`, `extract`, `discover`, `codediff`, `lift`.
+//! Commands: `identify`, `info`, `list`, `extract`, `discover`, `codediff`, `lift`, `appimage`.
 //! The games themselves are played with `cultures` (app/).
 
 mod discover;
@@ -157,6 +157,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 &o.paths,
             )
         }
+        "appimage" => appimage(rest),
         "lift" => {
             let mut o = parse_opts(rest)?;
             if o.native.is_empty() {
@@ -415,6 +416,31 @@ fn info(o: Opts) -> Result<ExitCode, String> {
     if !pe.exports.is_empty() {
         println!("exports     {}", pe.exports.len());
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `appimage RUNTIME PROGRAM ICON.svg OUT`: the program as an AppImage, the template the web
+/// page puts a game into (tools/build-appimage).
+fn appimage(args: &[String]) -> Result<ExitCode, String> {
+    let [runtime, program, icon, out] = args else {
+        return Err("usage: recomp appimage RUNTIME PROGRAM ICON.svg OUT".into());
+    };
+    let read = |path: &String| std::fs::read(path).map_err(|e| format!("{path}: {e}"));
+    let io = |e: std::io::Error| format!("{out}: {e}");
+    let file = std::fs::File::create(out).map_err(io)?;
+    let mut image = rc_convert::appimage::AppImageWriter::new(&read(runtime)?, file).map_err(io)?;
+    let desktop = "[Desktop Entry]\nType=Application\nName=Cultures\nExec=AppRun\n\
+                   Icon=cultures\nCategories=Game;StrategyGame;\nTerminal=false\n";
+    let icon = read(icon)?;
+    for (name, mode, data) in [
+        ("AppRun", 0o755, &read(program)?[..]),
+        ("cultures.desktop", 0o644, desktop.as_bytes()),
+        ("cultures.svg", 0o644, &icon),
+        (".DirIcon", 0o644, &icon),
+    ] {
+        image.file(name, mode, data).map_err(io)?;
+    }
+    image.finish().map_err(io)?;
     Ok(ExitCode::SUCCESS)
 }
 

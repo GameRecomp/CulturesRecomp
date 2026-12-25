@@ -4,7 +4,7 @@
 //! here for that system. See `rc_convert::package`.
 
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io::{self, Seek, SeekFrom, Write};
 
 use rc_convert::code::{self, PROGRAMS};
 use rc_convert::lift::{self, Program, manifests};
@@ -20,6 +20,8 @@ use crate::worker::progress;
 pub fn target(system: &str) -> Option<Target> {
     match system {
         "windows-x86_64" => Some(Target::X64Windows),
+        "linux-x86_64" => Some(Target::X64SysV),
+        "linux-arm64" => Some(Target::Arm64Linux),
         // The program on Windows on ARM takes the same code as on Linux on ARM.
         "windows-arm64" => Some(Target::Arm64Linux),
         _ => None,
@@ -34,11 +36,16 @@ fn failed(e: impl std::fmt::Display) -> JsValue {
 struct Output {
     writer: Writer,
     buffer: Vec<u8>,
+    /// The next byte's place, and the file's size.
+    at: u64,
+    size: u64,
 }
 
 impl Write for Output {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         self.buffer.extend_from_slice(data);
+        self.at += data.len() as u64;
+        self.size = self.size.max(self.at);
         if self.buffer.len() >= 8 << 20 {
             self.flush()?;
         }
@@ -49,6 +56,20 @@ impl Write for Output {
         self.writer.append(&self.buffer).map_err(io::Error::other)?;
         self.buffer.clear();
         Ok(())
+    }
+}
+
+impl Seek for Output {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.flush()?;
+        let at = match to {
+            SeekFrom::Start(at) => i128::from(at),
+            SeekFrom::End(d) => i128::from(self.size) + i128::from(d),
+            SeekFrom::Current(d) => i128::from(self.at) + i128::from(d),
+        };
+        self.at = u64::try_from(at).map_err(io::Error::other)?;
+        self.writer.seek(self.at);
+        Ok(self.at)
     }
 }
 
@@ -98,12 +119,19 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
 
     store::clear_downloads().await?;
     let folder = store::downloads().await?;
-    let name = format!("cultures-{key}-{system}.zip");
+    let end = if template.starts_with(b"\x7fELF") {
+        "AppImage"
+    } else {
+        "zip"
+    };
+    let name = format!("cultures-{key}-{system}.{end}");
     let handle = store::file(&folder, &name, true).await?;
     let access = js::ask(&handle, "createSyncAccessHandle", &[]).await?;
     let output = Output {
         writer: Writer::new(access),
         buffer: Vec::new(),
+        at: 0,
+        size: 0,
     };
     let mut package = Package::new(&template, output).map_err(failed)?;
 
