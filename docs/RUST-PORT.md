@@ -32,7 +32,7 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - [x] advapi32, dinput, dsound, mss32, shell32, winsock, winmm (with CD audio)
   - [x] kernel32 (with ole32 and VERSION.dll)
   - [x] ddraw, dshow (MPEG decoder `mpeg/` from TheStingRecomp; the intro movie seen playing), scripted runs
-  - [x] gdi32
+  - [x] gdi32 (`tools/refedit`: editor scenes, pixel-identical to the C build)
   - Dropped: the Direct3D 7 module; no binary of the games holds a Direct3D interface ID
   - [ ] user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the

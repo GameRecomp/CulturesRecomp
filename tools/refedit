@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Reference runs of the desktop (user32, gdi32, comctl32, comdlg32): scenes in Northland's map editor,
+# scripted on the virtual clock, with screenshots at fixed frames.
+#   tools/refedit OUT [BINDIR]    BINDIR holds northland/cultures-northland (default build/dev/games)
+# The screenshots show the editor: OUT stays local (build/).
+set -eu
+cd "$(dirname "$0")/.."
+out=$(realpath -m "$1")
+bin=$(realpath "${2:-build/dev/games}")/northland/cultures-northland
+rm -rf "$out"
+
+scene() { # NAME FRAMES..., the script on stdin
+    local name=$1 shots= f last=0 status=0
+    shift
+    mkdir -p "$out/$name"
+    cat > "$out/$name/input.txt"
+    for f; do shots+="$f:$out/$name/$f.bmp,"; last=$f; done
+    SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT="$out/$name/input.txt" \
+        RC_SCREENSHOT="${shots%,}" RC_FRAMES=$((last + 1)) \
+        timeout 120 "$bin" --game-dir orig/northland/gog-en --user-dir "$out/$name/user" --exe Editor.exe \
+        > "$out/$name/log" 2>&1 || status=$?
+    [ "$status" = 0 ] || echo "$name exit=$status"
+}
+
+scene file 100 <<'END'
+30 move 18 32
+33 down 1
+36 up 1
+60 move 40 71
+END
+
+scene open 200 320 520 620 690 760 <<'END'
+40 move 45 57
+45 down 1
+150 up 1
+250 move 531 307
+253 down 1
+256 up 1
+258 move 531 307
+261 down 1
+264 up 1
+470 move 430 285
+473 down 1
+476 up 1
+500 key 65
+502 keyup 65
+510 key 66
+512 keyup 66
+520 key 67
+522 keyup 67
+560 key 13
+563 keyup 13
+650 key 27
+653 keyup 27
+700 key 27
+703 keyup 27
+END
+
+scene about 80 180 260 <<'END'
+40 move 158 32
+43 down 1
+46 up 1
+90 move 185 52
+93 down 1
+96 up 1
+200 key 13
+203 keyup 13
+END
+
+scene extras 100 <<'END'
+30 move 87 32
+33 down 1
+36 up 1
+60 move 100 53
+END
+
+scene view 80 140 <<'END'
+30 move 128 32
+33 down 1
+36 up 1
+60 move 140 53
+90 move 49 32
+END
+
+scene misc 100 <<'END'
+30 move 500 400
+33 down 2
+36 up 2
+60 move 49 32
+63 down 1
+66 up 1
+90 move 1008 90
+93 down 1
+96 up 1
+95 move 1008 90
+98 down 1
+101 up 1
+120 move 500 730
+123 down 1
+126 up 1
+150 move 1010 13
+153 down 1
+200 move 600 400
+END
+
+(cd "$out" && sha256sum ./*/*.bmp > shots.sha256)

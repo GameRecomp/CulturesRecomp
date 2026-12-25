@@ -89,6 +89,7 @@ cargo run --release -p rc-difftest  # lifted C vs the real CPU
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 cmake --preset ci  && cmake --build --preset ci  && ctest --preset ci     # warnings as errors, no SDL3
 tools/audit.sh
+tools/refrun build/ref/new     # reference pictures of the games; tools/refedit: of the desktop (editor)
 ```
 
 ## Conventions
