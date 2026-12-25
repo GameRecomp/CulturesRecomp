@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: MIT
+{
+    // Its own folder, beside what else is in build/.
+    "cmake.buildDirectory": "${workspaceFolder}/build/vscode",
+    // Breakpoints in Rust files with the C/C++ extension's debugger.
+    "debug.allowBreakpointsEverywhere": true
+}

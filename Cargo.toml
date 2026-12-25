@@ -32,6 +32,19 @@ cranelift-frontend = { version = "0.137", default-features = false, features = [
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Debug builds stay playable: what translates the games' code, and what comes from outside, is
+# optimized. The runtime, HLE, platform and program are not, for the debugger.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.rc-discover]
+opt-level = 2
+[profile.dev.package.rc-ir]
+opt-level = 2
+[profile.dev.package.rc-x86]
+opt-level = 2
+[profile.dev.package.rc-emit-native]
+opt-level = 2
+
 [profile.release]
 debug = 1
 
