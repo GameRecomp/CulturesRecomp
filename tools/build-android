@@ -16,6 +16,8 @@ cd "$(git rev-parse --show-toplevel)"
 out=${1:?output apk}
 sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
 ndk=${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK}
+# CMake would take another NDK from here than cargo-ndk does.
+export ANDROID_NDK_ROOT=$ndk
 api=24
 work=$PWD/build/android
 platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)
@@ -40,7 +42,7 @@ for abi in "${!triples[@]}"; do
 done
 
 # SDL's Java sources are those of the SDL the program is built with.
-java=$(cargo metadata --format-version 1 \
+java=$(cargo metadata --format-version 1 --features cultures/vendored-shared \
     | python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "sdl3-src"))')
 javac --release 11 -nowarn -encoding UTF-8 -classpath "$platform/android.jar" -d "$work/classes" \
     $(find "$java/SDL/android-project/app/src/main/java" android/java -name '*.java')
