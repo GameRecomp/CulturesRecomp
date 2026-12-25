@@ -81,3 +81,20 @@ now (about 4 ms a frame). Measured with `RC_PROFILE` and `tools/profile-report`.
   translates almost one to one; what is not optimal there is register pressure (nearly half the instructions
   touch the stack, the guest memory's base address among them). Flags stored at returns and calls make little
   difference.
+
+Second round, all five games, each in a mission (12000 frames from the start on the virtual clock, processor time):
+
+| Game | before | after |
+|------|-------:|------:|
+| Cultures 1 | 31.9 s | 31.9 s |
+| Cultures 2 | 83.1 s | 69.8 s |
+| Northland | 60.5 s | 51.7 s |
+| 8th Wonder | 58.6 s | 50.6 s |
+| Saga | 55.5 s | 48.9 s |
+
+- MMX registers are variables in vector registers, not loaded from and stored into the CPU state by every
+  instruction; 64-bit logic and shifts on them stay there. The C2 engine's blitters gain 12 to 16%.
+- Cultures 1 is little changed by this: its mission is one integer palette blitter (a third of the time), and
+  its own `memcpy`.
+- Tried and dropped: swapping the targets of negated jumps (no measurable gain).
+
