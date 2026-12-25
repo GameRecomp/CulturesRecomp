@@ -4,10 +4,14 @@
 //! "Restart Game", made as they are with the engine's own functions; its command is one the
 //! window does not know, seen where the window hears it. The addresses are in the manifests
 //! (`[binary.patch] points`) and here.
+//!
+//! Cultures 1 lays the pages of a mission's window out from tables (see `options`): the button
+//! is an entry of the main page's table, in the place "Screen resolutions" left free, and its
+//! text is given where the page fetches an entry's.
 
 use std::sync::OnceLock;
 
-use rc_runtime::cpu::{Cpu, EBP, ECX, ESI, ESP};
+use rc_runtime::cpu::{Cpu, EAX, EBP, ECX, ESI, ESP};
 use rc_runtime::{dispatch, imports, mem, vm};
 
 /// Where a build hears a command and has added "Restart Game", and its functions: `new`, the
@@ -183,7 +187,7 @@ unsafe fn make(c: *mut Cpu, b: Build) {
     let registers = (*c).r;
     // `new` is cdecl: its argument is ours to take off the stack.
     imports::call_guest(c, b.new, &[BUTTON]);
-    let button = (*c).r[rc_runtime::cpu::EAX];
+    let button = (*c).r[EAX];
     (*c).r = registers;
     if button != 0 {
         let window = registers[ESI];
@@ -210,6 +214,50 @@ unsafe extern "C" fn command(c: *mut Cpu) {
     let argument = |n: u32| mem::ld32(c.r[ESP] + 4 * n);
     if argument(1) == CLICKED && argument(2) == COMMAND {
         rc_platform::request_menu();
+    }
+}
+
+/// Cultures 1's command of the button: beyond those of its window.
+const C1_COMMAND: u32 = 0xc4f0;
+/// The last button of the main page before the line: "Music options".
+const C1_AFTER: u32 = 0xc355;
+/// The flag of an event that is a click, in the handler's first argument.
+const C1_CLICK: u32 = 0x4_0000;
+/// The handler of the window's commands and where an entry's text has been fetched: GOG, Gold.
+const C1: [(u32, u32); 2] = [(0x0043_daa0, 0x0043_d57c), (0x0043_e253, 0x0043_dd2f)];
+
+/// Put the button into the main page's entries (eight words each: the third the command, the
+/// seventh the space below), in a table that has room for one more.
+pub fn c1_entry(entries: &mut Vec<[u32; 8]>) {
+    let Some(at) = entries.iter().position(|e| e[2] == C1_AFTER) else {
+        return;
+    };
+    let mut ours = entries[at];
+    ours[2] = C1_COMMAND;
+    entries[at][6] = 0; // the space comes below ours
+    entries.insert(at + 1, ours);
+}
+
+/// The entry is `esi`, its text just fetched in `eax`.
+unsafe extern "C" fn c1_text(c: *mut Cpu) {
+    let c = &mut *c;
+    if mem::ld32(c.r[ESI] + 8) == C1_COMMAND {
+        c.r[EAX] = guest_label();
+    }
+}
+
+unsafe extern "C" fn c1_command(c: *mut Cpu) {
+    let c = &*c;
+    let argument = |n: u32| mem::ld32(c.r[ESP] + 4 * n);
+    if argument(1) & C1_CLICK != 0 && argument(2) == C1_COMMAND {
+        rc_platform::request_menu();
+    }
+}
+
+pub fn register_cultures1() {
+    for (handler, text) in C1 {
+        dispatch::on_point(handler, c1_command);
+        dispatch::on_point(text, c1_text);
     }
 }
 

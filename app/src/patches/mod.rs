@@ -24,4 +24,5 @@ pub fn cultures1() {
     cultures1::resolution();
     cultures1::cursor();
     options::cultures1();
+    button::register_cultures1();
 }

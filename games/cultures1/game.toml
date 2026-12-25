@@ -79,6 +79,8 @@ points = [
     0x004737bd, # options: the factory goes on after adding it
     0x004738fa, # options: the factory goes on after adding it
     0x0047398f, # options: the factory goes on after adding it
+    0x0043daa0, # recomp button: the mission window hears a command
+    0x0043d57c, # recomp button: a page entry's text was fetched
 ]
 
 [[binary]]
@@ -121,6 +123,8 @@ points = [
     0x004737bd, # options: the factory goes on after adding it
     0x004738fa, # options: the factory goes on after adding it
     0x0047398f, # options: the factory goes on after adding it
+    0x0043daa0, # recomp button: the mission window hears a command
+    0x0043d57c, # recomp button: a page entry's text was fetched
 ]
 
 [[binary]]
@@ -165,6 +169,8 @@ points = [
     0x0047470c, # options: the factory goes on after adding it
     0x00474849, # options: the factory goes on after adding it
     0x004748de, # options: the factory goes on after adding it
+    0x0043e253, # recomp button: the mission window hears a command
+    0x0043dd2f, # recomp button: a page entry's text was fetched
 ]
 
 [[binary]]

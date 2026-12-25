@@ -19,6 +19,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use rc_runtime::cpu::{Cpu, EBP, EBX, EDI, ESP};
 use rc_runtime::{dispatch, mem};
 
+use super::button;
+
 /// What a point of the C2 engine's Video tab does, in the order of each row below.
 #[derive(Clone, Copy)]
 enum Site {
@@ -299,6 +301,9 @@ const PAGES: [(u32, u32); 4] = [
 /// the mouse pointer. The level of detail stays.
 const COMMANDS: [u32; 5] = [0xc357, 0xc41d, 0xc41e, 0xc418, 0xc419];
 
+/// The first button of the main page: "Load".
+const MAIN_PAGE: u32 = 0xc351;
+
 /// A page's entry: eight words; the first byte 1 for a heading, the third the command.
 const ENTRY: u32 = 32;
 
@@ -316,6 +321,7 @@ fn trim(page: u32) {
     }
     let heading = |e: &[u32; 8]| e[0] & 0xff == 1;
     let dropped = |e: &[u32; 8]| !heading(e) && COMMANDS.contains(&e[2]);
+    let main = entries.get(1).is_some_and(|e| e[2] == MAIN_PAGE);
     let mut kept = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
         let mut under = entries[i + 1..]
@@ -326,6 +332,10 @@ fn trim(page: u32) {
         if !dropped(entry) && !emptied {
             kept.push(*entry);
         }
+    }
+    // The settings button takes the place one of the taken-out buttons left.
+    if main && kept.len() < entries.len() {
+        button::c1_entry(&mut kept);
     }
     for (i, words) in kept.iter().enumerate() {
         for (k, &w) in words.iter().enumerate() {
