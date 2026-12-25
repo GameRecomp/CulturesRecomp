@@ -40,3 +40,22 @@ jobs:
       - name: difftest
         if: runner.os == 'Linux'
         run: cargo run --release -p rc-difftest
+
+  # The Android app is built only here (tools/build-android needs the SDK and NDK).
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build librsvg2-bin
+      - run: cargo install cargo-ndk
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" tools/build-android cultures-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cultures-android
+          path: cultures-android.apk
