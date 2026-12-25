@@ -18,6 +18,9 @@ pub const ALL: u8 = 0x3f;
 pub struct FlagUse {
     /// The flags a function has to store when it returns, by its address.
     returned: HashMap<u32, u8>,
+    /// The flags live at a function's entry: a function that goes on into it (a tail call, or
+    /// code that discovery split) has to hand them over.
+    entry: HashMap<u32, u8>,
     /// The flags read after some indirect call: every function returns them.
     indirect: u8,
 }
@@ -25,6 +28,11 @@ pub struct FlagUse {
 impl FlagUse {
     pub fn returned(&self, function: u32) -> u8 {
         self.returned.get(&function).copied().unwrap_or(0) | self.indirect
+    }
+
+    /// What `function` reads of the flags, from a function that goes on into it.
+    pub fn at_entry(&self, function: u32) -> u8 {
+        self.entry.get(&function).copied().unwrap_or(0)
     }
 
     /// What may be read after a call to an address known only at run time.
@@ -89,6 +97,7 @@ pub fn analyze(functions: &[Function], visible: &BTreeSet<u32>) -> FlagUse {
     let entries: BTreeSet<u32> = functions.iter().map(|f| f.addr).collect();
     let mut found = FlagUse {
         returned: visible.iter().map(|&a| (a, ALL)).collect(),
+        entry: HashMap::new(),
         indirect: 0,
     };
     loop {
@@ -113,7 +122,7 @@ pub fn analyze(functions: &[Function], visible: &BTreeSet<u32>) -> FlagUse {
                             let have = found.returned.entry(t).or_default();
                             changed |= ret & !*have != 0;
                             *have |= ret;
-                            ret
+                            ret | found.at_entry(t)
                         }
                         None => 0,
                     };
@@ -136,11 +145,12 @@ pub fn analyze(functions: &[Function], visible: &BTreeSet<u32>) -> FlagUse {
                             reads(target)
                         }
                         Term::Ret(_) => ret,
-                        // A tail call to anywhere: what this one returns, any may.
-                        Term::JumpIndirect(t) => {
+                        // A tail call to anywhere: what this one returns, any may, and
+                        // the target may read any flag.
+                        Term::JumpIndirect(_) => {
                             changed |= ret & !found.indirect != 0;
                             found.indirect |= ret;
-                            reads(t)
+                            ALL
                         }
                         Term::JumpTable { target, cases } => cases
                             .iter()
@@ -155,9 +165,49 @@ pub fn analyze(functions: &[Function], visible: &BTreeSet<u32>) -> FlagUse {
                     break;
                 }
             }
+            if let Some(&i) = at.get(&f.addr) {
+                let have = found.entry.entry(f.addr).or_default();
+                changed |= live[i] & !*have != 0;
+                *have |= live[i];
+            }
         }
         if !changed {
             return found;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Insn, W};
+
+    fn function(addr: u32, stmts: Vec<Stmt>, term: Term) -> Function {
+        Function {
+            addr,
+            insns: vec![Insn {
+                addr,
+                len: 1,
+                text: String::new(),
+                stmts,
+                term,
+            }],
+            labels: Vec::new(),
+        }
+    }
+
+    /// A comparison in one function and its jump in the next, which the first goes on into:
+    /// the flag is read at the second's entry, whatever the first's callers read.
+    #[test]
+    fn a_function_hands_over_what_the_next_one_reads() {
+        let zero = Expr::c(W::B8, 0);
+        let program = [
+            function(1, vec![Stmt::SetFlag(Flag::Zf, zero)], Term::Jump(2)),
+            function(2, Vec::new(), Term::Branch(Expr::Flag(Flag::Zf), 2)),
+        ];
+        let found = analyze(&program, &BTreeSet::new());
+        assert_eq!(found.at_entry(2), bit(Flag::Zf));
+        assert_eq!(found.at_entry(1), 0);
+        assert_eq!(found.returned(1), 0);
     }
 }

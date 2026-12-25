@@ -816,7 +816,8 @@ impl<'a, 'b> Emitter<'a, 'b> {
             self.b.ins().jump(blk, &[]);
             self.dead();
         } else if self.entries.contains(&t) {
-            self.spill(self.returned);
+            let read = self.flag_use.as_ref().map_or(0, |u| u.at_entry(t));
+            self.spill(self.returned | read);
             let fr = self.func_ref(t);
             let c = self.c;
             self.b.ins().call(fr, &[c]);
@@ -1267,7 +1268,7 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 }
                 Term::JumpIndirect(t) => {
                     let t = self.exact(t, W::B32);
-                    self.spill(self.returned);
+                    self.spill(ALL_FLAGS);
                     self.helper(helper::DISPATCH, &[t], false);
                     self.b.ins().return_(&[]);
                     self.dead();
