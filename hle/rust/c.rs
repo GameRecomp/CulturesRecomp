@@ -67,20 +67,6 @@ extern "C" {
     pub fn rc_plat_area_set(width: i32, height: i32);
     pub fn rc_plat_screenshot(path: *const c_char) -> bool;
 
-    // gdi32
-    pub fn rc_gdi_surface_dc(
-        pixels: u32,
-        w: u32,
-        h: u32,
-        pitch: u32,
-        bpp: u32,
-        rmask: u32,
-        gmask: u32,
-        bmask: u32,
-        palette: *const u32,
-    ) -> u32;
-    pub fn rc_gdi_release_surface_dc(hdc: u32);
-
     // user32
     pub fn rc_window_resize(hwnd: u32, width: i32, height: i32);
     pub fn rc_main_window() -> u32;

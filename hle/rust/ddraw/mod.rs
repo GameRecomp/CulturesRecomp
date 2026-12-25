@@ -12,6 +12,7 @@ mod blit;
 
 use crate::api::*;
 use crate::c;
+use crate::gdi32;
 use blit::{Rect, Surface};
 use rc_runtime::{clock, imports, process, thread};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -955,12 +956,12 @@ stdcall! {
         };
         let palette = palette.as_ref().map_or(std::ptr::null(), |p| p.as_ptr());
         let [r, g, b, _] = s.masks;
-        st32(out, c::rc_gdi_surface_dc(s.pixels, s.w, s.h, s.pitch, s.bpp, r, g, b, palette));
+        st32(out, gdi32::rc_gdi_surface_dc(s.pixels, s.w, s.h, s.pitch, s.bpp, r, g, b, palette));
         DD_OK
     }
     fn release_dc(c, this, dc) {
         let o = display().this(this, Kind::Surface);
-        c::rc_gdi_release_surface_dc(dc);
+        gdi32::rc_gdi_release_surface_dc(dc);
         present_if_primary(o);
         DD_OK
     }

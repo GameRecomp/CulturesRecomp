@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: MIT */
-#include "gdi32/gdi32.h"
 #include "rc/hle_modules.h"
 #include "comctl32/comctl32.h"
 #include "comdlg32/comdlg32.h"
@@ -16,16 +15,6 @@ void rc_hle_user32(void)
     rc_dialog_init();
     rc_comctl32_init();
     rc_comdlg32_init();
-}
-
-void rc_hle_gdi32(void)
-{
-    rc_register_imports(rc_gdi32_setup, rc_gdi32_setup_count);
-    rc_register_imports(rc_gdi32_objects, rc_gdi32_objects_count);
-    rc_register_imports(rc_gdi32_draw, rc_gdi32_draw_count);
-    rc_register_imports(rc_gdi32_region, rc_gdi32_region_count);
-    rc_register_imports(rc_gdi32_text, rc_gdi32_text_count);
-    rc_register_imports(rc_gdi32_palette, rc_gdi32_palette_count);
 }
 
 void rc_hle_all(void)

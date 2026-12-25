@@ -15,6 +15,7 @@ pub mod dplay;
 pub mod dshow;
 pub mod dsound;
 pub mod frames;
+pub mod gdi32;
 pub mod kernel32;
 pub mod mss32;
 pub mod shell32;
