@@ -6,13 +6,14 @@ use std::ffi::{CString, c_char};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use rc_runtime::imports;
 #[cfg(not(target_os = "emscripten"))]
 use rc_runtime::native;
 use rc_runtime::process::{self, Config};
-use rc_runtime::{hostfs, imports};
 
 use crate::games::{self, Game};
 use crate::{code, library};
+use rc_convert::language;
 
 pub struct Run {
     pub dir: PathBuf,
@@ -34,41 +35,10 @@ pub fn language() -> Option<&'static str> {
     LANGUAGE.get().copied().flatten()
 }
 
-const LANGUAGES: [(&str, &str, &str); 6] = [
-    ("english", "en", "English"),
-    ("german", "de", "Deutsch"),
-    ("spanish", "es", "Español"),
-    ("french", "fr", "Français"),
-    ("italian", "it", "Italiano"),
-    ("polish", "pl", "Polski"),
-];
-
-/// GOG's goggame-*.info says it ("language"), else the variant ("gog-de": German).
+/// The language of an install: GOG's `goggame-*.info` says it, else the variant ("gog-de").
 pub fn install_language(dir: &Path, variant: &str) -> Option<&'static str> {
-    let info = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .find(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.starts_with("goggame-") && name.ends_with(".info")
-        });
-    let text = info
-        .and_then(|e| hostfs::read(&e.path()).ok())
-        .unwrap_or_default();
-    let text = String::from_utf8_lossy(&text).to_ascii_lowercase();
-    // "German", "german": GOG writes either.
-    let said = text
-        .split_once("\"language\"")
-        .and_then(|(_, rest)| rest.split_once(':'))
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .map(|v| v.0);
-    let from_info = LANGUAGES.iter().find(|l| said == Some(l.0));
-    let code = variant.rsplit('-').next();
-    from_info
-        .or_else(|| LANGUAGES.iter().find(|l| code == Some(l.1)))
-        .map(|l| l.2)
+    let said = library::info_file(dir).and_then(|info| language::code_in(&info));
+    said.map_or_else(|| language::name_of(variant), language::name_of)
 }
 
 unsafe extern "C" fn setup() {
@@ -95,6 +65,35 @@ fn leak(s: impl Into<Vec<u8>>) -> *const c_char {
     CString::new(s).unwrap_or_default().into_raw()
 }
 
+/// The code prepared with the program.
+#[cfg(not(target_os = "emscripten"))]
+fn bundled_code() -> Option<PathBuf> {
+    library::bundle().map(|b| b.join("code"))
+}
+
+/// Translate every program of an install into `cache`, so that playing it needs no waiting.
+#[cfg(not(target_os = "emscripten"))]
+pub fn prepare(dir: &Path, cache: &Path) -> Result<(), String> {
+    let id = code::identify(dir)?;
+    let game = games::by_id(&id.manifest.game.id).ok_or("a game the program does not know")?;
+    let others = ["Game.exe", "GameMp.exe", "Editor.exe", "Cultures2MP.exe"];
+    let main = executable(game, dir, None)?;
+    let mut programs = vec![main.clone()];
+    programs.extend(
+        others
+            .iter()
+            .filter(|n| !n.eq_ignore_ascii_case(&main) && code::install_file(dir, n).is_some())
+            .map(|n| n.to_string()),
+    );
+    for exe in programs {
+        // A program of the folder that is not a known build is not translated.
+        if let Err(e) = code::native(dir, &id, &exe, cache, None) {
+            eprintln!("{e}");
+        }
+    }
+    Ok(())
+}
+
 /// The executable to run: the one asked for, else the game's first the install has.
 fn executable(game: &Game, dir: &Path, asked: Option<&str>) -> Result<String, String> {
     let names = match asked {
@@ -116,7 +115,13 @@ pub fn run(run: Run) -> Result<i32, String> {
     // In a browser the page has linked the game's code in already.
     #[cfg(not(target_os = "emscripten"))]
     native::load(
-        &code::native(&run.dir, &id, &exe, &library::code_cache())?,
+        &code::native(
+            &run.dir,
+            &id,
+            &exe,
+            &library::code_cache(),
+            bundled_code().as_deref(),
+        )?,
         0,
     )?;
     let language = install_language(&run.dir, &id.variant);

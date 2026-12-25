@@ -6,6 +6,7 @@
 //! - [`lift`]: the programs of an install's binaries, and their code.
 
 pub mod install;
+pub mod language;
 pub mod lift;
 
 pub use rc_manifest;

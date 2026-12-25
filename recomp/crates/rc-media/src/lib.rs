@@ -68,6 +68,45 @@ pub struct Entry {
     pub size: u64,
 }
 
+/// A sink as a writer (one file's bytes); the sink's own error is kept.
+pub(crate) struct SinkWriter<'a> {
+    sink: &'a mut dyn Sink,
+    error: Option<Error>,
+}
+
+impl Write for SinkWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self.sink.write(buf) {
+            Ok(()) => Ok(buf.len()),
+            Err(e) => {
+                let msg = e.to_string();
+                self.error = Some(e);
+                Err(std::io::Error::other(msg))
+            }
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// One entry into a sink: `write` produces its bytes.
+pub(crate) fn entry_to_sink(
+    sink: &mut dyn Sink,
+    entry: &Entry,
+    write: impl FnOnce(&mut SinkWriter) -> Result<()>,
+) -> Result<()> {
+    safe_relative(&entry.path)?;
+    sink.begin(&entry.path, entry.size)?;
+    let mut w = SinkWriter { sink, error: None };
+    let r = write(&mut w);
+    if let Some(e) = w.error {
+        return Err(e);
+    }
+    r?;
+    sink.end()
+}
+
 /// Common interface of all readers.
 pub trait Archive {
     fn entries(&self) -> &[Entry];
@@ -358,6 +397,17 @@ impl fmt::Display for MediaType {
     }
 }
 
+/// A CD image's files, or those of the InstallShield cabinet in its root.
+fn open_cd(mut img: iso::Iso) -> Result<(MediaType, Box<dyn Archive>)> {
+    if let (Some(h), Some(c)) = (img.find("DATA1.HDR"), img.find("DATA1.CAB")) {
+        let hdr = img.read_entry(h)?;
+        let cab = img.into_entry_reader(c);
+        let cabinet = iscab::Cabinet::open(&hdr, Box::new(cab))?;
+        return Ok((MediaType::IsoInstallShield, Box::new(cabinet)));
+    }
+    Ok((MediaType::Iso, Box::new(img)))
+}
+
 /// Open a medium by content: zip (`PK\x03\x04`), ISO 9660 (`CD001` at sector 16) or an
 /// Inno Setup exe (`MZ`). For a CD with `DATA1.HDR`/`DATA1.CAB` in its root, the
 /// InstallShield cabinet is opened, so the entries are the installed files.
@@ -374,14 +424,7 @@ pub fn open(path: &Path) -> Result<(MediaType, Box<dyn Archive>)> {
         return Ok((MediaType::Zip, Box::new(zip::Zip::open(path)?)));
     }
     if is_iso {
-        let mut img = iso::Iso::open(path)?;
-        if let (Some(h), Some(c)) = (img.find("DATA1.HDR"), img.find("DATA1.CAB")) {
-            let hdr = img.read_entry(h)?;
-            let cab = img.into_entry_reader(c);
-            let cabinet = iscab::Cabinet::open(&hdr, Box::new(cab))?;
-            return Ok((MediaType::IsoInstallShield, Box::new(cabinet)));
-        }
-        return Ok((MediaType::Iso, Box::new(img)));
+        return open_cd(iso::Iso::open(path)?);
     }
     if got >= 2 && magic[..2] == *b"MZ" {
         return Ok((MediaType::Inno, Box::new(inno::Installer::open(path)?)));
@@ -390,7 +433,7 @@ pub fn open(path: &Path) -> Result<(MediaType, Box<dyn Archive>)> {
 }
 
 /// Open a medium from any reader (in a browser: the chosen file in pieces): a zip of an installed
-/// copy or an Inno Setup installer. CD images need [`open`].
+/// copy, an Inno Setup installer or a CD image (as [`open`]).
 pub fn open_reader(mut r: Box<dyn ReadSeek>) -> Result<(MediaType, Box<dyn Archive>)> {
     let mut magic = [0u8; 4];
     r.seek(SeekFrom::Start(0))?;
@@ -402,7 +445,15 @@ pub fn open_reader(mut r: Box<dyn ReadSeek>) -> Result<(MediaType, Box<dyn Archi
     if got >= 2 && magic[..2] == *b"MZ" {
         return Ok((MediaType::Inno, Box::new(inno::Installer::from_reader(r)?)));
     }
-    format_err("neither a GOG installer nor a zip")
+    let mut iso_magic = [0u8; 5];
+    let is_iso = r.seek(SeekFrom::Start(16 * 2048 + 1)).is_ok()
+        && r.read_exact(&mut iso_magic).is_ok()
+        && &iso_magic == b"CD001";
+    r.seek(SeekFrom::Start(0))?;
+    if is_iso {
+        return open_cd(iso::Iso::from_reader(r)?);
+    }
+    format_err("neither a GOG installer, a CD image nor a zip")
 }
 
 #[cfg(test)]

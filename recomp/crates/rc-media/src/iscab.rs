@@ -219,6 +219,23 @@ impl Archive for Cabinet {
         }
         Ok(n)
     }
+
+    fn extract_to(
+        &mut self,
+        sink: &mut dyn crate::Sink,
+        select: &dyn Fn(&Entry) -> bool,
+    ) -> Result<usize> {
+        let mut n = 0;
+        for k in 0..self.entries.len() {
+            if !select(&self.entries[k]) {
+                continue;
+            }
+            let entry = self.entries[k].clone();
+            crate::entry_to_sink(sink, &entry, |w| self.write_file(k, w))?;
+            n += 1;
+        }
+        Ok(n)
+    }
 }
 
 #[cfg(test)]

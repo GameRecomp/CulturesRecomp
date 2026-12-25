@@ -17,7 +17,9 @@ const USAGE: &str = "\
 cultures - the Cultures games, recompiled
 
 usage: cultures                        the start menu
-       cultures add PATH            add a game: a GOG installer, a zip or an installed folder
+       cultures add PATH            add a game: a GOG installer, a CD image, a zip or a folder
+       cultures add PATH --into DIR prepare a game to ship with the program in DIR, with its
+                                    code translated; the program there offers it for good
        cultures list                the games added
        cultures [GAME] [options] [-- GAME_ARGS...]
                                     play; GAME as `list` names it (or its first part)
@@ -31,8 +33,9 @@ options:
   --version        print the version
   --help           show this help
 
-CULTURES_HOME names the folder for added games and prepared code. RC_TRACE=imports logs every
-API call.";
+CULTURES_HOME names the folder for added games and translated code, CULTURES_BUNDLE the one
+with the games prepared with the program (default: the program's own). RC_TRACE=imports logs
+every API call.";
 
 fn progress(done: u64, total: u64) {
     eprint!("\r{:3} %", done * 100 / total.max(1));
@@ -66,9 +69,21 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
             "--exe" => exe = Some(value("--exe")?),
             "--" => rest = args.by_ref().collect::<Vec<_>>().join(" "),
             "add" if game.is_none() => {
-                let source = value("add")?;
-                let e = library::add(&PathBuf::from(source), &mut progress)?;
+                let source = PathBuf::from(value("add")?);
+                let into = match args.next().as_deref() {
+                    Some("--into") => {
+                        Some(PathBuf::from(args.next().ok_or("--into needs a folder")?))
+                    }
+                    Some(other) => return Err(format!("unknown argument '{other}'\n\n{USAGE}")),
+                    None => None,
+                };
+                let base = into.clone().unwrap_or_else(library::home);
+                let e = library::add(&base, &source, &mut progress)?;
                 eprintln!("\radded {}", e.name);
+                #[cfg(not(target_os = "emscripten"))]
+                if into.is_some() {
+                    shell::prepare(&e.dir, &base.join("code"))?;
+                }
                 return Ok(0);
             }
             "list" if game.is_none() => {
@@ -86,7 +101,7 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
     let dir = match (dir, game) {
         (Some(d), _) => d,
         (None, Some(name)) => {
-            library::find(&name)
+            library::find(&name, &rc_platform::ui::languages())
                 .ok_or_else(|| format!("no game '{name}' added (see `cultures list`)"))?
                 .dir
         }

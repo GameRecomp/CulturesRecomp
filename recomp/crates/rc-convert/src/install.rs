@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A GOG installer or a zip of an installed copy (the Saga) as the converter reads it, from any
+//! A GOG installer, a CD image or a zip of an installed copy (the Saga) as the converter reads it, from any
 //! reader (in a browser: the chosen file in pieces): which game it holds, its lifted programs, and
 //! its files, streamed to a sink.
 
@@ -60,7 +60,9 @@ impl Install {
             .flat_map(|m| m.binaries.iter().map(|b| b.name.to_ascii_lowercase()))
             .collect();
         let mut binaries = BTreeMap::new();
-        let select = |e: &Entry| names.contains(&e.path.to_ascii_lowercase());
+        let select = |e: &Entry| {
+            names.contains(&e.path.to_ascii_lowercase()) || crate::language::is_info_file(&e.path)
+        };
         installer
             .extract_to(
                 &mut MemSink {
@@ -74,6 +76,11 @@ impl Install {
             binaries.get(&name.to_ascii_lowercase()).cloned()
         })
         .ok_or("this installer holds none of the games the converter knows")?;
+        let info = binaries
+            .iter()
+            .find(|(name, _)| crate::language::is_info_file(name))
+            .map(|(_, data)| data.as_slice());
+        let variant = crate::language::variant(m, variant, info);
         let registry = rc_media::registry_file(installer.registry());
         Ok(Install {
             manifest: m.clone(),

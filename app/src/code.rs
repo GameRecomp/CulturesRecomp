@@ -141,8 +141,14 @@ mod compiled {
         rc_emit_native::link(target, &all, &p.modules).map_err(|e| e.to_string())
     }
 
-    /// The program's own build, so that a new one compiles anew.
+    /// The program's own build, so that a new one compiles anew. A build of uncommitted
+    /// sources has its file's time in it; any other is the same wherever it is copied, so that
+    /// code prepared with it stays good.
     fn build_stamp() -> String {
+        let hash = env!("RC_GIT_HASH");
+        if !hash.ends_with("-dirty") && hash != "unknown" {
+            return format!("{}/{hash}", env!("CARGO_PKG_VERSION"));
+        }
         let file = std::env::current_exe().and_then(std::fs::metadata);
         let (len, time) = file.map_or((0, None), |m| (m.len(), m.modified().ok()));
         let time = time
@@ -156,7 +162,14 @@ mod compiled {
     }
 
     /// The native code for running `exe` of the install in `dir`, from `cache` or made now.
-    pub fn native(dir: &Path, id: &Identity, exe: &str, cache: &Path) -> Result<Vec<u8>, String> {
+    /// `bundled` holds code prepared with the program, `cache` what is made here.
+    pub fn native(
+        dir: &Path,
+        id: &Identity,
+        exe: &str,
+        cache: &Path,
+        bundled: Option<&Path>,
+    ) -> Result<Vec<u8>, String> {
         let binaries = needed(dir, id, exe);
         if !binaries.iter().any(|b| b.0.name.eq_ignore_ascii_case(exe)) {
             return Err(format!(
@@ -168,9 +181,12 @@ mod compiled {
         for b in &binaries {
             key.push_str(&b.0.sha256);
         }
-        let file = cache.join(format!("{}.bin", &sha256_hex(key.as_bytes())[..32]));
-        if let Ok(blob) = std::fs::read(&file) {
-            return Ok(blob);
+        let name = format!("{}.bin", &sha256_hex(key.as_bytes())[..32]);
+        let file = cache.join(&name);
+        for place in bundled.map(|b| b.join(&name)).iter().chain([&file]) {
+            if let Ok(blob) = std::fs::read(place) {
+                return Ok(blob);
+            }
         }
         eprintln!("preparing {exe} (once) ...");
         let start = std::time::Instant::now();

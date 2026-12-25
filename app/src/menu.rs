@@ -41,7 +41,7 @@ fn add(source: PathBuf) -> Adding {
     std::thread::spawn(move || {
         let copy = library::home().join("incoming");
         let r = host::local_file(&source, &copy).and_then(|file| {
-            library::add(&file, &mut |d, t| {
+            library::add(&library::home(), &file, &mut |d, t| {
                 done.store(d, Relaxed);
                 total.store(t, Relaxed);
             })
@@ -57,7 +57,7 @@ fn add(source: PathBuf) -> Adding {
 /// One added install of a game.
 struct Install {
     entry: Entry,
-    language: &'static str,
+    language: String,
     editor: bool,
 }
 
@@ -69,36 +69,41 @@ struct Card {
     chosen: usize,
 }
 
+/// The language's name, and the edition where it is not the usual one.
+fn label(entry: &Entry) -> String {
+    let language = shell::install_language(&entry.dir, &entry.variant).unwrap_or("?");
+    if entry.variant.starts_with("gold") {
+        format!("{language} (Gold)")
+    } else {
+        language.to_string()
+    }
+}
+
 fn cards() -> Vec<Card> {
     let added = library::list();
+    let languages = ui::languages();
     games::GAMES
         .iter()
         .map(|game| {
-            let installs = added
+            let installs: Vec<Install> = added
                 .iter()
                 .filter(|e| e.game == game.id)
                 .map(|entry| Install {
-                    language: shell::install_language(&entry.dir, &entry.variant).unwrap_or("?"),
+                    language: label(entry),
                     editor: code::install_file(&entry.dir, "Editor.exe").is_some(),
                     entry: entry.clone(),
                 })
                 .collect();
+            let chosen = library::preferred(game.id, &added, &languages)
+                .and_then(|p| installs.iter().position(|i| i.entry.name == p.name))
+                .unwrap_or(0);
             Card {
                 game,
                 installs,
-                chosen: 0,
+                chosen,
             }
         })
         .collect()
-}
-
-/// The cards again, keeping which install each one plays.
-fn reload(cards: &mut Vec<Card>) {
-    let chosen: Vec<usize> = cards.iter().map(|c| c.chosen).collect();
-    *cards = self::cards();
-    for (card, at) in cards.iter_mut().zip(chosen) {
-        card.chosen = at.min(card.installs.len().saturating_sub(1));
-    }
 }
 
 #[derive(Default)]
@@ -218,18 +223,24 @@ fn game_card(ui: &mut egui::Ui, state: &mut State, card: &mut Card, index: usize
         let name = install.entry.name.clone();
         let dir = install.entry.dir.clone();
         let editor = install.editor;
+        let bundled = install.entry.bundled;
         if card.installs.len() == 1 {
-            let language = card.installs[0].language;
-            let _ = ui.selectable_label(true, RichText::new(language).small());
+            let _ = ui.selectable_label(true, RichText::new(&card.installs[0].language).small());
         } else {
+            let before = card.chosen;
             ui.horizontal(|ui| {
-                let width = card.installs.len() as f32 * 72.0;
+                let width = card.installs.len() as f32 * 76.0;
                 ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
                 for (i, other) in card.installs.iter().enumerate() {
-                    let label = RichText::new(other.language).small();
-                    ui.selectable_value(&mut card.chosen, i, label);
+                    let text = RichText::new(&other.language).small();
+                    ui.selectable_value(&mut card.chosen, i, text);
                 }
             });
+            if card.chosen != before
+                && let Err(e) = library::choose(&card.installs[card.chosen].entry)
+            {
+                state.message = e;
+            }
         }
         let start = |exe: Option<&str>| Start {
             dir: dir.clone(),
@@ -239,23 +250,29 @@ fn game_card(ui: &mut egui::Ui, state: &mut State, card: &mut Card, index: usize
             state.start = Some(start(None));
         }
         let asked = state.removing.as_deref() == Some(&name);
-        let label = if asked {
-            RichText::new(tr("Really remove?", "Wirklich?")).color(ACCENT_EDGE)
-        } else {
-            RichText::new(tr("Remove", "Entfernen")).color(FAINT)
-        };
+        // What came with the program stays.
+        let label = (!bundled).then(|| {
+            if asked {
+                RichText::new(tr("Really remove?", "Wirklich?")).color(ACCENT_EDGE)
+            } else {
+                RichText::new(tr("Remove", "Entfernen")).color(FAINT)
+            }
+        });
         let mut remove = false;
-        if editor {
-            ui.horizontal(|ui| {
-                ui.add_space(((ui.available_width() - 170.0) / 2.0).max(0.0));
-                if ui.small_button("Editor").clicked() {
-                    state.start = Some(start(Some("Editor.exe")));
-                }
-                remove = ui.small_button(label.clone()).clicked();
-            });
-        } else {
-            remove = ui.small_button(label).clicked();
-        }
+        ui.horizontal(|ui| {
+            let width = match (editor, bundled) {
+                (true, false) => 170.0,
+                (true, true) => 70.0,
+                _ => 90.0,
+            };
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            if editor && ui.small_button("Editor").clicked() {
+                state.start = Some(start(Some("Editor.exe")));
+            }
+            if let Some(label) = label {
+                remove = ui.small_button(label).clicked();
+            }
+        });
         if remove && asked {
             if let Err(e) = library::remove(&name) {
                 state.message = e;
@@ -288,7 +305,7 @@ fn add_card(ui: &mut egui::Ui, state: &mut State) {
         );
         ui.add_space(2.0);
         if ui
-            .button(tr("Installer or zip …", "Installer oder Zip …"))
+            .button(tr("Installer, ISO, zip …", "Installer, ISO, Zip …"))
             .clicked()
         {
             host::open_dialog(false);
@@ -325,7 +342,7 @@ fn grid(ui: &mut egui::Ui, state: &mut State, cards: &mut Vec<Card>) {
         ui.add_space(GAP - ui.spacing().item_spacing.y);
     }
     if removed {
-        reload(cards);
+        *cards = self::cards();
     }
 }
 
@@ -357,7 +374,7 @@ fn contents(ctx: &egui::Context, state: &mut State, list: &mut Vec<Card>) {
                 Err(e) => e,
             };
             state.adding = None;
-            reload(list);
+            *list = cards();
         }
     }
     egui::CentralPanel::default()

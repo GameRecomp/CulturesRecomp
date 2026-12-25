@@ -197,7 +197,19 @@ async fn games() -> Result<()> {
     let list = element("games");
     js::set(&list, "textContent", "");
     for (id, title) in GAMES {
-        let installs: Vec<&Info> = stored.iter().filter(|g| g.id == id).collect();
+        let mut installs: Vec<&Info> = stored.iter().filter(|g| g.id == id).collect();
+        // The browser's language first, then English.
+        let wanted = js::get(&js::global("navigator"), "language");
+        let wanted: String = wanted
+            .as_string()
+            .unwrap_or_default()
+            .chars()
+            .take(2)
+            .collect();
+        installs.sort_by_key(|g| {
+            let code = g.variant.rsplit('-').next().unwrap_or_default();
+            (code != wanted, code != "en")
+        });
         let card = append(&list, "li", "")?;
         if installs.is_empty() {
             class(&card, "missing");

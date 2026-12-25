@@ -29,8 +29,7 @@ time ("static recompilation") and runs on a small replacement for the parts of W
 | <img src="tools/icons/eighthwonder.svg" width="32" alt=""> | **Cultures: 8th Wonder of the World** (Das Achte Weltwunder) | the GOG installer, English, German or Spanish (`setup_8th_wonder_2.1.0.9.exe`) |
 | <img src="tools/icons/saga.svg" width="32" alt=""> | **Cultures – Die Saga** (German) | a zip of the folder the game was installed to from its CD (`Game.exe` and `DataX` in it) |
 
-The German *Cultures Gold* CD (with the add-on *Die Rache des Regengottes*) can be unpacked with the developer tools
-(see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)) and added as a folder. Steam copies are not supported yet.
+The German *Cultures Gold* CD (with the add-on *Die Rache des Regengottes*) can be added from its image. Steam copies are not supported yet.
 
 ## How to play
 
@@ -39,10 +38,12 @@ The German *Cultures Gold* CD (with the add-on *Die Rache des Regengottes*) can 
 1. Download `cultures` for your system from the [releases](https://github.com/GameRecomp/CulturesRecomp/releases/latest)
    and unpack it: Windows, Linux (x86-64 and ARM64 each), macOS (Apple silicon and Intel), or the Android `.apk`.
 2. Start it. The start screen shows the five games.
-3. **Add** a game: its GOG installer, a zip, or an installed folder (also by dropping it onto the window).
+3. **Add** a game: its GOG installer, the *Cultures Gold* CD image, a zip, or an installed folder (also by dropping
+   it onto the window).
 4. Press **Play**. The first start translates the game's code and takes a few seconds; later starts do not.
 
-A game added in several languages offers each on its card.
+A game added in several languages offers each on its card; your system's language is preselected, else English,
+and your choice is remembered. Files the installs have in common are stored once.
 
 On Linux the program uses the system's fonts (`fonts-liberation` or DejaVu). macOS may ask you to allow a program
 from an unidentified developer.

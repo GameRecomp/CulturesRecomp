@@ -92,7 +92,9 @@ It needs clang (`-m32`) and, for the WebAssembly back end, emcc and node (emsdk)
 
 ```sh
 target/release/cultures                          # the start screen
-target/release/cultures add PATH                 # installer, zip or installed folder
+target/release/cultures add PATH                 # installer, CD image, zip or installed folder
+target/release/cultures add PATH --into DIR      # to ship with the program in DIR: unpacked and translated,
+                                                 # offered there without "Remove" (CULTURES_BUNDLE=DIR to try)
 target/release/cultures --game-dir orig/northland/gog-en [--exe Editor.exe] [--user-dir DIR]
 target/release/cultures --check --game-dir …     # imports the HLE layer lacks
 RC_TRACE=imports …                               # every API call

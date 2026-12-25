@@ -234,41 +234,11 @@ impl<R: Read + Seek> Archive for Zip<R> {
             if !select(&self.entries[k]) {
                 continue;
             }
-            let Entry { path, size } = self.entries[k].clone();
-            crate::safe_relative(&path)?;
-            sink.begin(&path, size)?;
-            let mut w = SinkWriter { sink, error: None };
-            let r = self.write_file(k, &mut w);
-            if let Some(e) = w.error {
-                return Err(e);
-            }
-            r?;
-            sink.end()?;
+            let entry = self.entries[k].clone();
+            crate::entry_to_sink(sink, &entry, |w| self.write_file(k, w))?;
             n += 1;
         }
         Ok(n)
-    }
-}
-
-/// A sink as a writer (one file's bytes); the sink's own error is kept.
-struct SinkWriter<'a> {
-    sink: &'a mut dyn Sink,
-    error: Option<Error>,
-}
-
-impl Write for SinkWriter<'_> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        match self.sink.write(buf) {
-            Ok(()) => Ok(buf.len()),
-            Err(e) => {
-                let msg = e.to_string();
-                self.error = Some(e);
-                Err(std::io::Error::other(msg))
-            }
-        }
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }
 

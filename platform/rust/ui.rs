@@ -15,20 +15,30 @@ use crate::video::{error, frame_coordinates, render_last, video};
 
 pub use egui;
 
-/// German where the system prefers it, else English.
-pub fn german() -> bool {
+/// The languages the system prefers, as two-letter codes, the most wanted first.
+pub fn languages() -> Vec<String> {
     let mut n = 0;
-    // SAFETY: SDL's list of locales, freed after reading.
+    let mut out = Vec::new();
+    // SAFETY: SDL's list of `n` locales, freed after reading.
     unsafe {
         let list = SDL_GetPreferredLocales(&mut n);
         if list.is_null() {
-            return false;
+            return out;
         }
-        let first = (*list).as_ref().map(|l| l.language);
-        let german = first.is_some_and(|p| !p.is_null() && CStr::from_ptr(p).to_bytes() == b"de");
+        for i in 0..n.max(0) as usize {
+            let language = (*list.add(i)).as_ref().map(|l| l.language);
+            if let Some(p) = language.filter(|p| !p.is_null()) {
+                out.push(CStr::from_ptr(p).to_string_lossy().to_ascii_lowercase());
+            }
+        }
         SDL_free(list.cast());
-        german
     }
+    out
+}
+
+/// German where the system prefers it, else English.
+pub fn german() -> bool {
+    languages().first().is_some_and(|l| l == "de")
 }
 
 /// The text for the user's language.

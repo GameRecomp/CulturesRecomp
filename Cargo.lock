@@ -290,6 +290,7 @@ dependencies = [
  "rc-platform",
  "rc-runtime",
  "resvg",
+ "sha2",
 ]
 
 [[package]]
