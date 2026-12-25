@@ -409,7 +409,7 @@ fn coverage(exe: &Path, instances: &[Instance]) -> Result<bool, String> {
 }
 
 /// The runtime sources the harness links.
-const RUNTIME: [&str; 3] = ["log.c", "dispatch.c", "native.c"];
+const RUNTIME: [&str; 1] = ["log.c"];
 
 /// The modules of the runtime that are in Rust, as the static library the harness links.
 fn rust_runtime(root: &Path) -> Result<PathBuf, String> {

@@ -23,7 +23,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 - [ ] Runtime in Rust, module by module in `runtime/rust/`, the C ones removed as they go (C interface in
       `ffi.rs`, gone with the last C caller)
   - [x] SHA-256, clock, guest memory, VM and heap, resources, x87
-  - [ ] log, imports, dispatch, host files, PE loader, threads, native code, fault reports, the game shell
+  - [x] imports, dispatch, host files, PE loader, threads, native code, fault reports
+  - Left in C: `log.c` (variadic, shared with the C code) and `game.c` (goes into the one program)
   - The web and Android builds pass cargo the target; not yet tried there
 - [ ] HLE in Rust: kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the

@@ -272,6 +272,11 @@ pub fn region(addr: u32) -> Option<(u32, u32)> {
     vm().region(addr)
 }
 
+/// [`region`] unless the manager is busy (for the fault report).
+pub fn try_region(addr: u32) -> Option<(u32, u32)> {
+    VM.try_lock().ok().and_then(|v| v.region(addr))
+}
+
 pub fn heap_alloc(heap: u32, size: u32, zero: bool) -> u32 {
     vm().heap_alloc(heap, size, zero)
 }

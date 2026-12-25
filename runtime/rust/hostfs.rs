@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+//! Host files, looked up the way Windows would: without regard to case.
+
+use std::fs;
+use std::path::Path;
+
+/// (is a directory, size), if `path` exists.
+pub fn stat(path: &Path) -> Option<(bool, u64)> {
+    fs::metadata(path).ok().map(|m| (m.is_dir(), m.len()))
+}
+
+/// The entries of a directory: name, whether a directory, size. In the host's order.
+pub fn list(dir: &Path) -> Option<impl Iterator<Item = (std::ffi::OsString, bool, u64)>> {
+    let entries = fs::read_dir(dir).ok()?;
+    Some(entries.filter_map(Result::ok).map(|e| {
+        let (is_dir, size) = stat(&e.path()).unwrap_or((false, 0));
+        (e.file_name(), is_dir, size)
+    }))
+}
+
+/// A host path of bytes as the guest or a C caller has them.
+#[cfg(unix)]
+pub fn path(bytes: &[u8]) -> std::path::PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::OsStr::from_bytes(bytes).into()
+}
+
+#[cfg(not(unix))]
+pub fn path(bytes: &[u8]) -> std::path::PathBuf {
+    String::from_utf8_lossy(bytes).into_owned().into()
+}
+
+/// Resolve `rel` (components separated by `/` or `\`) under `root`, matching each component
+/// without regard to case. With `create_missing`, components that do not exist are kept as
+/// given (and directories before the last are created). `None` if a component other than the
+/// last is missing (or cannot be created).
+pub fn resolve(root: &[u8], rel: &[u8], create_missing: bool) -> Option<Vec<u8>> {
+    let mut out = root.to_vec();
+    let mut parts = rel
+        .split(|&b| b == b'/' || b == b'\\')
+        .filter(|p| !p.is_empty())
+        .peekable();
+    while let Some(comp) = parts.next() {
+        let last = parts.peek().is_none();
+        let join = |name: &[u8]| [&out, &b"/"[..], name].concat();
+        let mut cand = join(comp);
+        if stat(&path(&cand)).is_none() {
+            let found = list(&path(&out)).and_then(|mut l| {
+                l.find_map(|(n, ..)| {
+                    let n = n.into_encoded_bytes();
+                    n.eq_ignore_ascii_case(comp).then_some(n)
+                })
+            });
+            if let Some(name) = found {
+                cand = join(&name);
+            } else if !last && (!create_missing || fs::create_dir(path(&cand)).is_err()) {
+                return None;
+            }
+        }
+        out = cand;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn resolves_without_case() {
+        let dir = std::env::temp_dir().join(format!("rc-hostfs-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Data")).unwrap();
+        let root = dir.to_str().unwrap();
+        assert_eq!(
+            super::resolve(root.as_bytes(), b"data\\New.txt", false),
+            Some(format!("{root}/Data/New.txt").into_bytes())
+        );
+        assert_eq!(super::resolve(root.as_bytes(), b"no/such", false), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

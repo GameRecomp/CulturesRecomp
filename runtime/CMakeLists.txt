@@ -1,20 +1,11 @@
 # SPDX-License-Identifier: MIT
 configure_file(src/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/rc_version.h" @ONLY)
 
-# TropicoRecomp's runtime (shared with it) and SHA-256 for picking the lifted builds by hash.
-add_library(rc_runtime STATIC
-    src/no_lifted.c
-    src/log.c
-    src/dispatch.c
-    src/imports.c
-    src/hostfs.c
-    src/process.c
-    src/thread.c
-    src/native.c
-    src/web.c
-    src/fault.c
-)
-target_include_directories(rc_runtime PUBLIC include)
+# The runtime is Rust (rust/, docs/RUST-PORT.md). What C is left of it: log.c, whose variadic
+# functions the C code and the Rust share. The Rust library needs it, so it comes after it.
+add_library(rc_log STATIC src/log.c)
+target_include_directories(rc_log PUBLIC include)
+add_library(rc_runtime INTERFACE)
 
 # The modules already in Rust (docs/RUST-PORT.md), built by cargo.
 find_program(RC_CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
@@ -44,9 +35,9 @@ add_custom_target(rc_runtime_rust
     COMMENT "Building the Rust runtime (cargo)"
     VERBATIM)
 add_dependencies(rc_runtime rc_runtime_rust)
-target_link_libraries(rc_runtime PUBLIC "${RC_RUST_RUNTIME}" ${CMAKE_DL_LIBS})
+target_link_libraries(rc_runtime INTERFACE "${RC_RUST_RUNTIME}" rc_log ${CMAKE_DL_LIBS})
 if(WIN32)
-    target_link_libraries(rc_runtime PUBLIC ntdll userenv ws2_32)
+    target_link_libraries(rc_runtime INTERFACE ntdll userenv ws2_32)
 endif()
 
 # This project's game shell (rc_game_main): finds the install, picks the lifted builds by
@@ -61,14 +52,10 @@ elseif(NOT WIN32)
     # Guest threads run on POSIX threads on macOS (see src/thread.c).
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
-    target_link_libraries(rc_runtime PUBLIC Threads::Threads)
-endif()
-option(RC_THREADS_PTHREAD "Run guest threads on POSIX threads also where ucontext is available" OFF)
-if(RC_THREADS_PTHREAD)
-    target_compile_definitions(rc_runtime PRIVATE RC_THREADS_PTHREAD)
+    target_link_libraries(rc_runtime INTERFACE Threads::Threads)
 endif()
 if(NOT MSVC)
-    target_link_libraries(rc_runtime PUBLIC m)
+    target_link_libraries(rc_runtime INTERFACE m)
 endif()
 
 if(RC_BUILD_TESTS)

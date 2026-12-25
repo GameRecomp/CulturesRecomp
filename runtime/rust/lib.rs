@@ -5,9 +5,19 @@
 
 pub mod clock;
 pub mod cpu;
+pub mod dispatch;
+pub mod fault;
+#[cfg(not(test))]
 pub mod ffi;
+pub mod hostfs;
+pub mod imports;
+mod log;
 pub mod mem;
+pub mod mmx;
+pub mod native;
+pub mod process;
 pub mod resource;
+pub mod thread;
 pub mod vm;
 pub mod x87;
 

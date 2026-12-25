@@ -16,21 +16,21 @@ impl Cpu {
         (usize::from(self.top) + i) & 7
     }
 
-    fn st_get(&self, i: usize) -> f64 {
+    pub fn st_get(&self, i: usize) -> f64 {
         self.st[self.st_index(i)]
     }
 
-    fn st_set(&mut self, i: usize, v: f64) {
+    pub fn st_set(&mut self, i: usize, v: f64) {
         self.st[self.st_index(i)] = v;
     }
 
-    fn fpush(&mut self, v: f64) {
+    pub fn fpush(&mut self, v: f64) {
         self.top = self.top.wrapping_sub(1) & 7;
         self.st[usize::from(self.top)] = v;
         self.fpu_tag &= !(3 << (2 * self.top));
     }
 
-    fn fpop(&mut self) {
+    pub fn fpop(&mut self) {
         self.fpu_tag |= 3 << (2 * self.top);
         self.top = (self.top + 1) & 7;
     }
@@ -53,6 +53,43 @@ impl Cpu {
         }
     }
 
+    /// `st(dst) = st(dst) op src`: add, multiply, subtract, subtract reversed, divide, divide
+    /// reversed.
+    pub fn farith(&mut self, op: u32, dst: usize, src: f64) {
+        let a = self.st_get(dst);
+        let r = match op {
+            0 => a + src,
+            1 => a * src,
+            2 => a - src,
+            3 => src - a,
+            4 => a / src,
+            _ => src / a,
+        };
+        self.st_set(dst, self.fprec(r));
+    }
+
+    /// `st(0)` as an integer of `bits` bits; the "integer indefinite" (only the sign bit set)
+    /// when it does not fit.
+    pub fn fist(&self, bits: u32) -> u64 {
+        let r = self.fround(self.st_get(0));
+        let lim = libm::ldexp(1.0, bits as i32 - 1);
+        if r >= -lim && r < lim {
+            r as i64 as u64
+        } else {
+            1 << (bits - 1)
+        }
+    }
+
+    pub fn fxch(&mut self, i: usize) {
+        let (a, b) = (self.st_get(0), self.st_get(i));
+        self.st_set(0, b);
+        self.st_set(i, a);
+    }
+
+    pub fn ffree(&mut self, i: usize) {
+        self.fpu_tag |= 3 << (2 * self.st_index(i));
+    }
+
     fn set_cc(&mut self, cc: u16) {
         self.fpu_status = (self.fpu_status & !CC) | cc;
     }
@@ -61,7 +98,7 @@ impl Cpu {
         (self.fpu_status & !0x3800) | (u16::from(self.top) << 11)
     }
 
-    fn fcom(&mut self, b: f64) {
+    pub fn fcom(&mut self, b: f64) {
         let a = self.st_get(0);
         self.set_cc(if a.is_nan() || b.is_nan() {
             C3 | C2 | C0

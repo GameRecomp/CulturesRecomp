@@ -17,14 +17,7 @@ typedef struct rc_fn_entry {
     rc_fn fn;
 } rc_fn_entry;
 
-/* The table generated with the lifted code, sorted by address. */
-extern const rc_fn_entry rc_lifted_table[];
-extern const uint32_t rc_lifted_count;
-/* The DLLs (file names) whose code is part of the program, NULL-ended. */
-extern const char *const rc_lifted_modules[];
-
-/* Use `table` for rc_dispatch. Called once at start-up with the generated
- * table; tests swap tables between programs. */
+/* Use `table` for rc_dispatch. Tests swap tables between programs. */
 void rc_set_lifted(const rc_fn_entry *table, uint32_t count);
 /* Add the table of one more lifted binary (a program that links several, at
  * most 16); false if there is no room. */

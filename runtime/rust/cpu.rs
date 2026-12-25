@@ -38,3 +38,45 @@ const _: () = {
     assert!(std::mem::offset_of!(Cpu, top) == 104);
     assert!(std::mem::offset_of!(Cpu, fpu_status) == 108);
 };
+
+/// Register numbers in encoding order.
+pub const EAX: usize = 0;
+pub const ECX: usize = 1;
+pub const EDX: usize = 2;
+pub const EBX: usize = 3;
+pub const ESP: usize = 4;
+
+impl Cpu {
+    /// A CPU as Windows starts threads with, `fs` at `tib` and the stack at `esp`.
+    pub fn new(tib: u32, esp: u32) -> Box<Cpu> {
+        let mut c = Box::new(Cpu {
+            r: [0; 8],
+            cf: 0,
+            pf: 0,
+            af: 0,
+            zf: 0,
+            sf: 0,
+            of: 0,
+            df: 0,
+            pad: 0,
+            st: [0.0; 8],
+            top: 0,
+            fpu_control: 0x027f, // 53-bit precision
+            fpu_status: 0,
+            fpu_tag: 0xffff,
+            fs_base: tib,
+            eip: 0,
+            mem: std::ptr::null_mut(),
+            helpers: std::ptr::null(),
+            mm: [0; 8],
+        });
+        c.r[ESP] = esp;
+        crate::native::bind(&mut c);
+        c
+    }
+
+    pub fn push32(&mut self, v: u32) {
+        self.r[ESP] = self.r[ESP].wrapping_sub(4);
+        crate::mem::st32(self.r[ESP], v);
+    }
+}
