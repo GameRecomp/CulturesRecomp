@@ -76,7 +76,7 @@ switching (JSPI): current Chrome, Edge or Firefox.
 | Touch | tap: click; long press: right click; two fingers: scroll the map, pinch: zoom |
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
-widescreen, or the game's own), how the picture is scaled (pixel exact or smooth), a frame limit and the mouse
+widescreen), how the picture is scaled (pixel exact or smooth), a frame limit and the mouse
 pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
 Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it.
 
