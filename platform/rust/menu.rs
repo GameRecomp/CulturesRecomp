@@ -20,7 +20,8 @@ fn resolution_label(d: &Display) -> String {
     match d.game_w {
         // The window's size (the screen's in full screen) by so much.
         -1 | -2 => format!("×{}", factor(d.game_scale)),
-        0 => tr("The game's own", "Die des Spiels").to_string(),
+        // Only from the environment or the file ("off").
+        0 => "-".to_string(),
         w => format!("{w} × {}", d.game_h),
     }
 }
@@ -74,7 +75,6 @@ pub fn settings_rows(ui: &mut egui::Ui) {
                     for (w, h) in SIZES {
                         choose(ui, w, h, 10);
                     }
-                    choose(ui, 0, 0, 10);
                 });
             ui.end_row();
 
