@@ -28,8 +28,8 @@ Sources and details are in [`RESEARCH.md`](RESEARCH.md#editions).
 
 ## Status
 
-Everything of our own is Rust: recompiler, runtime, HLE, platform, the program and the web page. The only C left is
-the difftest's harness. What works and what has not been tried is in the [changelog](../CHANGELOG.md); the rewrite
+Everything of our own is Rust: recompiler, runtime, HLE, platform, the program and the web page. No C is left
+but a placeholder CMake needs (`cmake/stand-in.c`). What works and what has not been tried is in the [changelog](../CHANGELOG.md); the rewrite
 from C is in [`RUST-PORT.md`](RUST-PORT.md); the roadmap in [`PLAN.md`](PLAN.md).
 
 ## Quick start

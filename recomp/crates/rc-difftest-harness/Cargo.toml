@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "rc-difftest-harness"
+description = "Runs differential test cases as translated code on the runtime (development only)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "harness"
+path = "src/main.rs"
+
+[dependencies]
+rc-runtime = { path = "../../../runtime" }
+
+# Unsafe code is what this program is for: guest memory and translated code.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

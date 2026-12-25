@@ -43,10 +43,12 @@ jobs:
         run: tools/ci-run cargo test --features cultures/vendored
       - name: the program starts
         run: cargo run --release -p cultures --features vendored -- --help
-      # Lifted code against the real CPU in 32-bit mode (clang -m32, no 32-bit libc needed).
+      # Lifted code against the real CPU in 32-bit mode.
       - name: difftest
         if: runner.os == 'Linux'
-        run: cargo run --release -p rc-difftest
+        run: |
+          rustup target add i686-unknown-linux-gnu
+          tools/ci-run cargo run --release -p rc-difftest
 
   # The Android app is built only here (tools/build-android needs the SDK and NDK).
   android:

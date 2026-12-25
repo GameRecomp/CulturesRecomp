@@ -29,7 +29,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 - [x] One program (`app/`, `cultures`): `add` (GOG installer, zip or folder), `list`, `--game-dir`; each
   program is lifted and compiled on first use and cached. All five games give the reference pictures.
 - [x] Remove the C sources, CMake, the C emitter and the packages; the difftest runs the native back end
-  (its harness and 32-bit reference stay C: the only C left, development only)
+  (its harness and 32-bit reference followed on 2026-12-25: no C is left but the four-line placeholder CMake
+  needs for its editor target, `cmake/stand-in.c`)
 - [x] Start menu in the window (egui through SDL3 geometry): added games by language, play or editor,
   add (file dialog or drop) and remove
 - [x] Scaling filter: sharp, pixel art (SDL's), smooth

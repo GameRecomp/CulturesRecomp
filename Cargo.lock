@@ -915,6 +915,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-difftest-harness"
+version = "1.0.0"
+dependencies = [
+ "rc-runtime",
+]
+
+[[package]]
 name = "rc-discover"
 version = "1.0.0"
 dependencies = [

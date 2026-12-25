@@ -86,7 +86,7 @@ cargo run --release -p rc-difftest              # every instruction form the lif
 cargo run --release -p rc-difftest -- --coverage orig/cultures1/gog-en/Cultures.exe
 ```
 
-It needs clang (`-m32`) and, for the WebAssembly back end, emcc and node (emsdk).
+It needs `rustup target add i686-unknown-linux-gnu` and, for the WebAssembly back end, emcc and node (emsdk).
 
 ## Running a game
 
