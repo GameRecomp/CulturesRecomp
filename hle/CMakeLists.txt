@@ -36,7 +36,6 @@ add_library(rc_hle STATIC
     ddraw/ddraw.c
     ddraw/d3d.c
     frames.c
-    mss32/mss32.c
 )
 target_include_directories(rc_hle PUBLIC include PRIVATE . "${PROJECT_SOURCE_DIR}/third_party/pl_mpeg")
 target_link_libraries(rc_hle PUBLIC rc_runtime rc_platform)

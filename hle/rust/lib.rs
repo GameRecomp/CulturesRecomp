@@ -10,6 +10,7 @@ mod c;
 pub mod advapi32;
 pub mod dinput;
 pub mod dsound;
+pub mod mss32;
 pub mod shell32;
 pub mod winmm;
 pub mod wsock;

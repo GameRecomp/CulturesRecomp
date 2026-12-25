@@ -46,6 +46,8 @@ extern "C" {
     pub fn rc_sound_free(s: *mut Sound);
     pub fn rc_sound_ms(s: *const Sound) -> u32;
     pub fn rc_track_new() -> *mut Track;
+    pub fn rc_track_free(t: *mut Track);
+    pub fn rc_track_speed(t: *mut Track, ratio: f32);
     pub fn rc_track_play(t: *mut Track, s: *mut Sound, loops: i32) -> bool;
     pub fn rc_track_stop(t: *mut Track);
     pub fn rc_track_pause(t: *mut Track, paused: bool);

@@ -27,7 +27,7 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - Left in C: `log.c` (variadic, shared with the C code) and `game.c` (goes into the one program)
   - The web and Android builds pass cargo the target; not yet tried there
 - [ ] HLE in Rust, module by module in `hle/rust/` (crate `rc-hle`, the static library the C code links)
-  - [x] advapi32, dinput, dsound, shell32, winsock, winmm (with CD audio)
+  - [x] advapi32, dinput, dsound, mss32, shell32, winsock, winmm (with CD audio)
   - [ ] kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
       editors' desktop, the per-game patches, scripted runs (`frames.c`)
