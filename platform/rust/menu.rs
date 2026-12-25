@@ -18,8 +18,8 @@ pub enum Choice {
 fn resolution_label(d: &Display) -> String {
     let factor = |s: i32| format!("{}", f64::from(s.max(10)) / 10.0);
     match d.game_w {
-        -1 => format!("{} ×{}", tr("Window", "Fenster"), factor(d.game_scale)),
-        -2 => format!("{} ×{}", tr("Screen", "Bildschirm"), factor(d.game_scale)),
+        // The window's size (the screen's in full screen) by so much.
+        -1 | -2 => format!("×{}", factor(d.game_scale)),
         0 => tr("The game's own", "Die des Spiels").to_string(),
         w => format!("{w} × {}", d.game_h),
     }
@@ -68,8 +68,6 @@ pub fn settings_rows(ui: &mut egui::Ui) {
                             d = entry;
                         }
                     };
-                    // Native and widescreen: the screen's own size.
-                    choose(ui, -2, -2, 10);
                     for scale in [10, 15, 20, 25, 30] {
                         choose(ui, -1, -1, scale);
                     }
@@ -78,15 +76,6 @@ pub fn settings_rows(ui: &mut egui::Ui) {
                     }
                     choose(ui, 0, 0, 10);
                 });
-            ui.end_row();
-
-            ui.label(tr("Picture size", "Bildgröße"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut d.scale, 0, tr("Fit", "Einpassen"));
-                for s in 1..=4 {
-                    ui.selectable_value(&mut d.scale, s, format!("{s}×"));
-                }
-            });
             ui.end_row();
 
             ui.label(tr("Scaling", "Skalierung"));
