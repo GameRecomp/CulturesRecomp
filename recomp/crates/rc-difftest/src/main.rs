@@ -409,14 +409,26 @@ fn coverage(exe: &Path, instances: &[Instance]) -> Result<bool, String> {
 }
 
 /// The runtime sources the harness links.
-const RUNTIME: [&str; 6] = [
-    "mem.c",
-    "log.c",
-    "dispatch.c",
-    "x87.c",
-    "native.c",
-    "clock.c",
-];
+const RUNTIME: [&str; 3] = ["log.c", "dispatch.c", "native.c"];
+
+/// The modules of the runtime that are in Rust, as the static library the harness links.
+fn rust_runtime(root: &Path) -> Result<PathBuf, String> {
+    let target = root.join("build/difftest/cargo");
+    run(
+        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args([
+                "build",
+                "--release",
+                "--quiet",
+                "-p",
+                "rc-runtime",
+                "--target-dir",
+            ])
+            .arg(&target)
+            .current_dir(root),
+    )?;
+    Ok(target.join("release/librc_runtime.a"))
+}
 
 fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<(), String> {
     let td = root.join("tools/difftest");
@@ -451,6 +463,7 @@ fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<
             .arg("-I")
             .arg(&td);
     };
+    let runtime = rust_runtime(root)?;
     let mut objs = Vec::new();
     let mut sources: Vec<PathBuf> = c_files.to_vec();
     for s in RUNTIME {
@@ -481,7 +494,8 @@ fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<
     }
     run(Command::new(&cc)
         .args(&objs)
-        .arg("-lm")
+        .arg(&runtime)
+        .args(["-lm", "-lpthread", "-ldl"])
         .arg("-o")
         .arg(work.join("harness")))?;
     if !native {
@@ -512,7 +526,8 @@ fn build(root: &Path, work: &Path, c_files: &[PathBuf], native: bool) -> Result<
     nobjs.push(o);
     run(Command::new(&cc)
         .args(&nobjs)
-        .arg("-lm")
+        .arg(&runtime)
+        .args(["-lm", "-lpthread", "-ldl"])
         .arg("-o")
         .arg(work.join("harness-native")))
 }

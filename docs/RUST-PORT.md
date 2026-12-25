@@ -20,7 +20,11 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
 - [x] Reference runs of the C build (`tools/refrun build/ref/c`): every later step is compared with them
 - [x] Cranelift code gives the same pictures as the compiled C in all five games (`NATIVE=1 tools/refrun`)
 - [x] Cargo workspace at the top, toolchain file, `dist` profile
-- [ ] Runtime in Rust (from `rc-runtime`/`rc-abi` of TheStingRecomp), running the Cranelift blobs
+- [ ] Runtime in Rust, module by module in `runtime/rust/`, the C ones removed as they go (C interface in
+      `ffi.rs`, gone with the last C caller)
+  - [x] SHA-256, clock, guest memory, VM and heap, resources, x87
+  - [ ] log, imports, dispatch, host files, PE loader, threads, native code, fault reports, the game shell
+  - The web and Android builds pass cargo the target; not yet tried there
 - [ ] HLE in Rust: kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
       editors' desktop, the per-game patches, scripted runs (`frames.c`)

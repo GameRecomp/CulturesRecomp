@@ -3,24 +3,51 @@ configure_file(src/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/rc_version.h" @ONLY
 
 # TropicoRecomp's runtime (shared with it) and SHA-256 for picking the lifted builds by hash.
 add_library(rc_runtime STATIC
-    src/sha256.c
     src/no_lifted.c
-    src/mem.c
     src/log.c
     src/dispatch.c
-    src/x87.c
     src/imports.c
-    src/vm.c
     src/hostfs.c
     src/process.c
-    src/clock.c
-    src/resource.c
     src/thread.c
     src/native.c
     src/web.c
     src/fault.c
 )
 target_include_directories(rc_runtime PUBLIC include)
+
+# The modules already in Rust (docs/RUST-PORT.md), built by cargo.
+find_program(RC_CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+set(RC_RUST_TARGET "${CMAKE_BINARY_DIR}/cargo")
+set(RC_RUST_TRIPLE "")
+if(EMSCRIPTEN)
+    set(RC_RUST_TRIPLE wasm32-unknown-emscripten)
+elseif(ANDROID)
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        set(RC_RUST_TRIPLE aarch64-linux-android)
+    else()
+        set(RC_RUST_TRIPLE x86_64-linux-android)
+    endif()
+endif()
+set(RC_RUST_TRIPLE_ARGS "")
+set(RC_RUST_OUT "${RC_RUST_TARGET}")
+if(RC_RUST_TRIPLE)
+    set(RC_RUST_TRIPLE_ARGS --target ${RC_RUST_TRIPLE})
+    string(APPEND RC_RUST_OUT "/${RC_RUST_TRIPLE}")
+endif()
+set(RC_RUST_RUNTIME "${RC_RUST_OUT}/release/${CMAKE_STATIC_LIBRARY_PREFIX}rc_runtime${CMAKE_STATIC_LIBRARY_SUFFIX}")
+add_custom_target(rc_runtime_rust
+    COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS
+            "${RC_CARGO}" build --release --quiet -p rc-runtime --target-dir "${RC_RUST_TARGET}" ${RC_RUST_TRIPLE_ARGS}
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+    BYPRODUCTS "${RC_RUST_RUNTIME}"
+    COMMENT "Building the Rust runtime (cargo)"
+    VERBATIM)
+add_dependencies(rc_runtime rc_runtime_rust)
+target_link_libraries(rc_runtime PUBLIC "${RC_RUST_RUNTIME}" ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_link_libraries(rc_runtime PUBLIC ntdll userenv ws2_32)
+endif()
 
 # This project's game shell (rc_game_main): finds the install, picks the lifted builds by
 # hash, starts the platform and the HLE layer and runs the program.

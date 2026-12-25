@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "2"
-members = ["recomp/crates/*"]
+members = ["recomp/crates/*", "runtime"]
 
 [workspace.package]
 version = "0.0.1"
