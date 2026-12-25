@@ -17,6 +17,7 @@ mod segment;
 
 use crate::api::*;
 use crate::c;
+use crate::kernel32::file;
 use dls::Collection;
 use player::Player;
 use rc_runtime::clock;
@@ -359,7 +360,7 @@ fn read_in(search_dir: &[u8], name: &[u8]) -> Option<Vec<u8>> {
     } else {
         [search_dir, b"\\", name].concat()
     };
-    let data = c::guest_file(&path).and_then(|p| std::fs::read(p).ok());
+    let data = file::guest_file(&path).and_then(|f| file::read_file(&f.0));
     if data.is_none() && trace(c"music") {
         eprintln!("[music] {}: not found", String::from_utf8_lossy(&path));
     }

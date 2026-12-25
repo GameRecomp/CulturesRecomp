@@ -12,6 +12,7 @@ pub mod dinput;
 pub mod dmusic;
 pub mod dplay;
 pub mod dsound;
+pub mod kernel32;
 pub mod mss32;
 pub mod shell32;
 pub mod winmm;

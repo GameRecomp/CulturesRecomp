@@ -10,8 +10,8 @@
 
 use crate::api::*;
 use crate::c;
+use crate::kernel32::file;
 use rc_runtime::{clock, imports, process};
-use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard};
 
 /// Cultures 2 loads about 1100 samples at start.
@@ -365,26 +365,7 @@ unsafe fn read_with_callbacks(cpu: *mut Cpu, name: &[u8]) -> Option<Vec<u8>> {
 
 /// The whole file `name` of the virtual file system.
 fn read_vfs(name: &[u8]) -> Option<Vec<u8>> {
-    extern "C" {
-        fn rc_vfs_read_head(
-            guest_path: *const std::ffi::c_char,
-            h: u32,
-            buf: *mut u8,
-            n: u32,
-        ) -> std::ffi::c_long;
-    }
-    let name = CString::new(name).ok()?;
-    let mut probe = [0u8];
-    // SAFETY: a path and a buffer of the size given.
-    unsafe {
-        if rc_vfs_read_head(name.as_ptr(), 0, probe.as_mut_ptr(), 1) != 1 {
-            return None;
-        }
-        let mut data = vec![0u8; 64 << 20];
-        let r = rc_vfs_read_head(name.as_ptr(), 0, data.as_mut_ptr(), data.len() as u32);
-        data.truncate(usize::try_from(r).ok()?);
-        Some(data)
-    }
+    file::read_file(&file::guest_file(name)?.0)
 }
 
 /// Streams that have ended get their callback, once, from the pump.

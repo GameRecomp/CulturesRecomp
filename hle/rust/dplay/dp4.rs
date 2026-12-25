@@ -10,6 +10,7 @@
 use super::net::{self, Event, Net, Player, Session, NAME};
 use crate::api::*;
 use crate::c;
+use crate::kernel32::sync;
 use rc_runtime::{imports, process};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -95,8 +96,7 @@ impl Play {
         // Each local player's event (CreatePlayer) is set when a message for it arrives.
         for p in self.net.players() {
             if p.local && p.context != 0 && (to == 0 || to == p.id) {
-                // SAFETY: an event handle the game gave.
-                unsafe { c::rc_k32_set_event(p.context) };
+                sync::set_event(p.context);
             }
         }
     }
@@ -500,7 +500,7 @@ stdcall! {
             return DPERR_GENERIC;
         }
         if !p.queue.is_empty() && event != 0 {
-            c::rc_k32_set_event(event);
+            sync::set_event(event);
         }
         st32(out, id);
         DP_OK

@@ -2,25 +2,10 @@
 #include "ddraw/ddraw.h"
 #include "dshow/dshow.h"
 #include "gdi32/gdi32.h"
-#include "kernel32/k32.h"
 #include "rc/hle_modules.h"
 #include "comctl32/comctl32.h"
 #include "comdlg32/comdlg32.h"
 #include "user32/user32.h"
-
-void rc_hle_kernel32(void)
-{
-    rc_register_imports(rc_k32_process, rc_k32_process_count);
-    rc_register_imports(rc_k32_memory, rc_k32_memory_count);
-    rc_register_imports(rc_k32_locale, rc_k32_locale_count);
-    rc_register_imports(rc_k32_file, rc_k32_file_count);
-    rc_register_imports(rc_k32_profile, rc_k32_profile_count);
-    rc_register_imports(rc_k32_sync, rc_k32_sync_count);
-    rc_k32_global_init();
-    rc_k32_misc_init();
-    rc_register_imports(rc_version_defs, rc_version_count); /* VERSION.dll, on the same files */
-    rc_register_imports(rc_ole32_defs, rc_ole32_count);
-}
 
 void rc_hle_user32(void)
 {

@@ -30,7 +30,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - [x] dplay (DirectPlay 4 and 8 on our network; the network layer has a test, a two-program match is not yet tried)
   - [x] dmusic (DLS synth and segment player)
   - [x] advapi32, dinput, dsound, mss32, shell32, winsock, winmm (with CD audio)
-  - [ ] kernel32, user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
+  - [x] kernel32 (with ole32 and VERSION.dll)
+  - [ ] user32, gdi32, ddraw, dinput, dsound, mss32, winmm, advapi32, shell32, ole32
       (base: TheStingRecomp); ours to port: dplay + wsock, dmusic + DLS synth, dshow, comctl32, comdlg32, the
       editors' desktop, the per-game patches, scripted runs (`frames.c`)
 - [ ] Platform in Rust on `sdl3`: window, input, audio, text, settings, null backend
