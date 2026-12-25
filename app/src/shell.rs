@@ -25,6 +25,18 @@ pub struct Run {
     pub args: String,
 }
 
+/// The game's command line with its own switches for starting at the menu, if so set.
+fn with_skips(game: &Game, args: String) -> String {
+    if !rc_platform::display_get().skip_intro {
+        return args;
+    }
+    let skip = match game.id {
+        "cultures1" => "-skipintro",
+        _ => "-game_pre_stuff_skip:1 -intro_skip:1",
+    };
+    format!("{skip} {args}").trim().to_string()
+}
+
 static GAME: OnceLock<&'static Game> = OnceLock::new();
 /// " <version> (<revision>, <language>)", for the window's title after the game's.
 static SUFFIX: OnceLock<String> = OnceLock::new();
@@ -53,6 +65,10 @@ unsafe extern "C" fn setup() {
     rc_platform::window_icon(game.icon, 256);
     eprintln!("title: {}{suffix}", game.title);
     rc_hle::rc_hle_all();
+    rc_platform::tweaks::offer(rc_platform::tweaks::Offered {
+        engine: game.id != "cultures1",
+        assistant: matches!(game.id, "eighthwonder" | "saga"),
+    });
     (game.patches)();
 }
 
@@ -156,7 +172,7 @@ pub fn run(run: Run) -> Result<i32, String> {
         user_dir: leak(bytes(&user_dir)),
         exe: leak(exe),
         guest_dir: leak(games::GUEST_DIR),
-        args: leak(run.args),
+        args: leak(with_skips(game, run.args)),
         setup: Some(setup),
         loaded: None,
         lifted: std::ptr::null(),

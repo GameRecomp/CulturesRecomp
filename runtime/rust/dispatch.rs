@@ -21,7 +21,7 @@ pub struct FnEntry {
 const TABLES: usize = 16;
 const HOOKS: usize = 32;
 /// Every build's points are registered, whichever program runs.
-const POINTS: usize = 256;
+const POINTS: usize = 4096;
 
 struct Registry {
     tables: Vec<&'static [FnEntry]>,
@@ -86,20 +86,22 @@ pub fn hook(addr: u32, wrapper: GuestFn) -> Option<GuestFn> {
 /// Run `f` before the instruction at `addr` (the manifest's patch points).
 pub fn on_point(addr: u32, f: GuestFn) {
     let mut r = write();
-    if let Some(p) = r.points.iter_mut().find(|p| p.0 == addr) {
-        p.1 = f;
-        return;
+    // Sorted by address, for the search at every point.
+    match r.points.binary_search_by_key(&addr, |p| p.0) {
+        Ok(i) => r.points[i].1 = f,
+        Err(_) if r.points.len() == POINTS => fatal("too many patch points"),
+        Err(i) => r.points.insert(i, (addr, f)),
     }
-    if r.points.len() == POINTS {
-        fatal("too many patch points");
-    }
-    r.points.push((addr, f));
 }
 
 /// # Safety
 /// `c` is the calling guest thread's CPU.
 pub unsafe fn point(c: *mut Cpu, addr: u32) {
-    let f = read().points.iter().find(|p| p.0 == addr).map(|p| p.1);
+    let f = {
+        let r = read();
+        let found = r.points.binary_search_by_key(&addr, |p| p.0);
+        found.ok().map(|i| r.points[i].1)
+    };
     if let Some(f) = f {
         (*c).eip = addr; // which point: one function may serve the builds of a game
         f(c);

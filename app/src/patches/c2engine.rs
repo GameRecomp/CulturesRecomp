@@ -17,6 +17,7 @@
 //! start, which a window pulled to any size is not among: a point there lets every size pass
 //! (the DirectDraw replacement can show all of them).
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 
 use rc_runtime::cpu::{Cpu, EAX, EBP, ECX};
@@ -60,8 +61,30 @@ const SETTLE_MS: u64 = 300;
 /// The size last seen to differ, and since when.
 static SEEN: Mutex<Option<((i32, i32), u64)>> = Mutex::new(None);
 
+/// The application's states: the splash screens and films of the start, and the main menu.
+const SPLASH: u32 = 5;
+const MENU: u32 = 8;
+
+/// With the intro skipped: press Escape at the start's screens until the menu is reached.
+/// (Where the game knows `game_pre_stuff_skip` it gets there by itself; Cultures 2 waits.)
+fn past_the_start(state: u32) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    static PRESSED: AtomicU64 = AtomicU64::new(0);
+    if STARTED.load(Relaxed) || !rc_platform::display_get().skip_intro {
+        return;
+    }
+    let now = clock::peek_ms();
+    if state == MENU {
+        STARTED.store(true, Relaxed);
+    } else if state == SPLASH && now.saturating_sub(PRESSED.load(Relaxed)) >= 500 {
+        PRESSED.store(now, Relaxed);
+        rc_platform::tap_key(0x1b);
+    }
+}
+
 unsafe extern "C" fn follow(c: *mut Cpu) {
     let app = (*c).r[ECX];
+    past_the_start(mem::ld32(app));
     let used = (mem::ld32(app + CURRENT), mem::ld32(app + CURRENT + 4));
     let wanted = rc_platform::game_size().filter(|&(w, h)| {
         // Nothing to follow before the game has a size of its own.

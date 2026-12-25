@@ -12,6 +12,7 @@ pub mod menu;
 pub mod settings;
 mod state;
 pub mod text;
+pub mod tweaks;
 pub mod ui;
 mod video;
 
@@ -68,3 +69,5 @@ pub mod cursor {
     pub const SIZE_WE: i32 = 10;
     pub const SIZE_NS: i32 = 11;
 }
+
+pub use input::tap as tap_key;

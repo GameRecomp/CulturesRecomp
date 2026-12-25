@@ -170,6 +170,22 @@ pub mod web {
         )
     }
 
+    /// Hand a file of the program's to the browser as a download.
+    pub fn download(path: &std::path::Path) {
+        let (Some(at), Some(name)) = (path.to_str(), path.file_name().and_then(|n| n.to_str()))
+        else {
+            return;
+        };
+        if at.contains(['\'', '\\']) {
+            return;
+        }
+        let script = format!("(function() {{ var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([FS.readFile('{at}')], {{ type: 'image/png' }})); a.download = '{name}'; a.click(); URL.revokeObjectURL(a.href); }})()");
+        if let Ok(script) = std::ffi::CString::new(script) {
+            // SAFETY: a script.
+            unsafe { emscripten_run_script(script.as_ptr()) };
+        }
+    }
+
     /// CSS pixels per canvas pixel.
     pub fn canvas_css_scale() -> f32 {
         let thousandths = ask(c"Module.canvas && Module.canvas.width ? Math.round(1000 * Module.canvas.getBoundingClientRect().width / Module.canvas.width) : 1000");

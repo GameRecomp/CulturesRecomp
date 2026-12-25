@@ -992,6 +992,7 @@ name = "rc-platform"
 version = "1.0.0"
 dependencies = [
  "egui",
+ "png",
  "rc-runtime",
  "sdl3-mixer-sys",
  "sdl3-sys",

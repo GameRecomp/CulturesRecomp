@@ -72,6 +72,7 @@ switching (JSPI): current Chrome, Edge or Firefox.
 |-|-|
 | Settings menu | **F12**, the gamepad's Guide button (or Start + Back), or a tap with three fingers |
 | Full screen | **Alt+Enter**, or in the menu |
+| Screenshot (PNG) | **Print** or **F11** |
 | Gamepad | left stick: pointer; A/B: left/right click; right stick or pad: scroll; shoulders: wheel; Start: Escape |
 | Touch | tap: click; long press: right click; two fingers: scroll the map, pinch: zoom |
 
@@ -79,6 +80,9 @@ The menu sets the resolution (the window's or the screen's size, larger figures 
 widescreen), how the picture is scaled (pixel exact or smooth), a frame limit and the mouse
 pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
 Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it.
+
+Faults of the original games that the program corrects are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md).
+The settings' tab "Limits and comfort" raises the games' limits and adds conveniences; all of it is off until chosen.
 
 ## State
 

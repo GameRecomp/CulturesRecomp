@@ -352,6 +352,31 @@ then has each size once. `settings.ini`'s `resolution` (`window x1` to `x3`: the
   application's first word 11 or 12): in the main menu (8) the engine's change leaves the menu without its buttons
   **(open)**, so there the picture is scaled until a mission starts.
 
+## Fixes, limits and comforts
+
+The faults ([ORIGINAL-BUGS.md](ORIGINAL-BUGS.md)), limits and comforts follow cultures-saga-patches, which gives file
+offsets in `GameSaga.exe`. In the other builds each place was found by taking the function around it, looking for the
+most similar function there (instructions with addresses masked) and aligning the two; the sites were then checked by
+their form (the code patches also by their bytes, which the lifter verifies). Names and struct offsets (people:
+`+0x10` player, `+0x18` job, `+0xB20` partner, `+0xB28` home) are the same in all builds; a person's size is `0xC58`
+bytes (Saga, 8th Wonder) or `0xB88` (Northland, Cultures 2).
+
+- A **fix** that is always on is a byte patch before lifting (`[binary.patch] code`), or a point where it needs the
+  running game.
+- A **limit or comfort** is a point (`app/src/patches/tweaks_table.rs`) whose handler exchanges the register, stack
+  slot or flag the next instruction uses, so it can be switched off and holds any number. A loop's counter set just
+  before the loop is changed at the loop's head, only the first time (`Arm`, `Counter`).
+- Table limits (defaults): people 1000, houses 400, animals 500, map objects 2000, pathfinders 2000, path searches
+  at once 2, missions 150 (Saga, 8th Wonder) or 100, tributes 40 or 10 (Cultures 2).
+- **Saved games**: each chunk carries its length. The mission and tribute tables are written whole and read without
+  skipping the rest of the chunk, so a table of another size is read through a buffer of the chunk's size. Checked in
+  Cultures 2: games saved with large and with original limits load in both.
+- **Temporary files**: the C library's `tmpnam` names a file in the drive's root; the games use it to pack a map or
+  saved game for another player. Files in the root go to `Temp` in the user's directory.
+- The assistant (8th Wonder, Saga) and the walking bonus of two tribes are not in Northland or Cultures 2.
+- Start: `-game_pre_stuff_skip:1 -intro_skip:1` (Northland, 8th Wonder, Saga), `-skipintro` (Cultures 1). Cultures 2
+  has only `intro_skip` and waits at its logos; the program presses Escape there.
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)

@@ -6,8 +6,11 @@
 mod button;
 mod c2engine;
 mod cultures1;
+mod fixes;
 mod options;
 mod pictures;
+mod tweaks;
+mod tweaks_table;
 
 pub use button::set_language;
 
@@ -18,6 +21,8 @@ pub fn c2engine() {
     options::c2engine();
     pictures::register();
     button::register();
+    fixes::register();
+    tweaks::register();
 }
 
 pub fn cultures1() {

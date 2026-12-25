@@ -93,7 +93,20 @@ pub(crate) fn guest_rel(input: &[u8]) -> Option<Vec<u8>> {
             .iter()
             .zip(&parts)
             .all(|(r, p)| r.eq_ignore_ascii_case(p));
-    inside.then(|| parts[root.len()..].join(&b'/'))
+    if inside {
+        return Some(parts[root.len()..].join(&b'/'));
+    }
+    // A file in the drive's root: the C library's temporary names (`tmpnam`), which Windows of
+    // the time let a program create. They go to the user's directory.
+    match parts.as_slice() {
+        [drive, name] if root.first().is_some_and(|r| r.eq_ignore_ascii_case(drive)) => {
+            if let Some(folder) = user_dir().and_then(|d| resolve(Some(d), b"Temp", true)) {
+                let _ = std::fs::create_dir_all(folder);
+            }
+            Some([b"Temp/".as_slice(), name].concat())
+        }
+        _ => None,
+    }
 }
 
 fn resolve(dir: Option<&[u8]>, rel: &[u8], create: bool) -> Option<PathBuf> {

@@ -35,6 +35,11 @@ pub struct Display {
     /// The frames a second, shown in the top left corner: 0 not, 1 shown, 2 with where the
     /// time of a frame goes.
     pub overlay: u8,
+    /// Start at the main menu: no logos, copyright screen or intro film.
+    pub skip_intro: bool,
+    /// The size of the program's own pointer (with `hardware_cursor`): 0 as the picture is
+    /// shown, 1 to 4 that many points per pixel of it.
+    pub cursor_size: u8,
 }
 
 impl Default for Display {
@@ -52,6 +57,8 @@ impl Default for Display {
             gamepad: true,
             touch_gestures: true,
             overlay: 0,
+            skip_intro: false,
+            cursor_size: 0,
         }
     }
 }
@@ -112,6 +119,8 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
                 u8::from(yes(value))
             };
         }
+        "skip_intro" => d.skip_intro = yes(value),
+        "cursor_size" => d.cursor_size = u8::try_from(number(value)).unwrap_or(0).min(4),
         "resolution" => {
             let follow = value
                 .strip_prefix("window")
@@ -195,6 +204,7 @@ fn read(dir: &Path) -> Display {
 /// Read the settings from `config.json` in `user_dir` (written if it is missing), then from the
 /// environment (`RC_SCALE`, `RC_PIXELS`, `RC_FULLSCREEN`, `RC_RESOLUTION`, ...), and apply them.
 pub fn display_load(user_dir: Option<&Path>) {
+    crate::tweaks::load(user_dir);
     let mut d = defaults();
     // A browser has no file of settings: the page's size, as large (window x1).
     if !cfg!(target_os = "emscripten") {
@@ -219,12 +229,17 @@ pub fn display_load(user_dir: Option<&Path>) {
         ("RC_GAME_SCALE", "game_scale"),
         ("RC_HARDWARE_CURSOR", "hardware_cursor"),
         ("RC_SHOW_FPS", "show_fps"),
+        ("RC_SKIP_INTRO", "skip_intro"),
+        ("RC_CURSOR_SIZE", "cursor_size"),
     ] {
         if let Ok(v) = std::env::var(variable) {
             if !v.is_empty() {
                 set(&mut d, key, &v.to_ascii_lowercase());
             }
         }
+    }
+    if let Some(dir) = user_dir {
+        crate::video::screenshot_folder(dir.join("screenshots"));
     }
     crate::display(&d);
 }

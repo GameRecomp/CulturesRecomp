@@ -96,6 +96,18 @@ fn queue(e: Event) {
     }
 }
 
+/// Press and release a key, by its Windows code, as if the user had.
+pub fn tap(vk: i32) {
+    for down in [1, 0] {
+        queue(Event {
+            kind: EV_KEY,
+            down,
+            vk,
+            ..Event::default()
+        });
+    }
+}
+
 fn give_held() {
     if let Some((press, _)) = INPUT.get().held.take() {
         INPUT.get().pressed = true;
@@ -670,6 +682,13 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                 if k.scancode == SDL_SCANCODE_F12 {
                     if k.down && !k.repeat {
                         INPUT.get().menu_wanted = true;
+                    }
+                    return None;
+                }
+                // The screenshot key; some desktops keep Print Screen for themselves.
+                if k.scancode == SDL_SCANCODE_PRINTSCREEN || k.scancode == SDL_SCANCODE_F11 {
+                    if k.down && !k.repeat {
+                        crate::video::screenshot_png();
                     }
                     return None;
                 }

@@ -30,6 +30,17 @@ your own copy. Nothing of the games is included or downloaded.
   scaling (pixel exact or smooth), frame limit, mouse pointer, gamepad, touch gestures.
 - Gamepad and touch control.
 - The games' own graphics options show the level of detail only; the rest is in the settings menu.
+- Cultures 2, Northland, 8th Wonder and the Saga: six faults of the originals and the multiplayer music and map
+  transfer are fixed (docs/ORIGINAL-BUGS.md).
+- The settings have a second tab, "Limits and comfort", for those four games, all off until chosen: larger limits
+  (people, houses, animals, map objects, pathfinders, missions, tributes), walls next to obstacles, farther sight,
+  switchable list filters, selection keys, the assistant's extras and no walking bonus for two tribes. From the next
+  start. Run in scripts: missions start with everything on; saved games load across limits (Cultures 2); the list
+  filters (8th Wonder) and the key for single women (Northland) work. Walls, sight, speed, the assistant's window and
+  the other keys have not been tried in play.
+- The intro and logos can be skipped, the pointer can be 1x to 4x, and Print or F11 writes the game's picture as PNG
+  to `screenshots` in the settings folder. The pointer's size and the screenshot keys have not been tried by hand.
+- Fixed: resuming a saved multiplayer game whose other player does not have it failed ("compression failed").
 - Written in Rust on SDL3. No C compiler is needed to play.
 - Missions need less than a third of the processor time of the first translation: MMX as vector instructions,
   block copies in one go, jumps on the compared values.

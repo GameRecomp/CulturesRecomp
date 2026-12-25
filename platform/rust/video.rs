@@ -11,6 +11,7 @@ use crate::ui::tr;
 use crate::{cursor, settings};
 use sdl3_sys::everything::*;
 use std::ffi::{CStr, CString};
+use std::path::PathBuf;
 use std::ptr::null_mut;
 
 struct Cursor {
@@ -250,6 +251,15 @@ impl Video {
         (points, density)
     }
 
+    /// Points per pixel of the program's cursor: the chosen size, or the frame's.
+    fn cursor_scale(&self) -> (f32, f32) {
+        let (points, density) = self.shown_scale();
+        match self.display.cursor_size {
+            0 => (points, density),
+            n => (f32::from(n.min(4)), density),
+        }
+    }
+
     fn apply_cursor(&mut self) {
         let made = if self.cursor.system >= 0 {
             const SYSTEM: [SDL_SystemCursor; 12] = [
@@ -291,7 +301,7 @@ impl Video {
 
     /// The program's cursor at the size the frame is shown at.
     fn image_cursor(&mut self) -> *mut SDL_Cursor {
-        let (points, density) = self.shown_scale();
+        let (points, density) = self.cursor_scale();
         let (cw, ch) = self.cursor.size;
         let w = ((cw as f32 * points).round() as i32).max(1);
         let h = ((ch as f32 * points).round() as i32).max(1);
@@ -346,7 +356,7 @@ impl Video {
         if self.cursor.system >= 0 || self.cursor.pixels.is_empty() {
             return;
         }
-        let points = self.shown_scale().0;
+        let points = self.cursor_scale().0;
         if (self.cursor.size.0 as f32 * points).round() as i32 != self.cursor.made_width {
             self.apply_cursor();
         }
@@ -848,6 +858,48 @@ fn show_kept(width: i32, height: i32) {
 pub fn last_frame() -> (&'static [u32], i32, i32) {
     let v = video();
     (&v.last, v.last_size.0, v.last_size.1)
+}
+
+static SCREENSHOTS: Global<Option<PathBuf>> = Global::new(None);
+
+/// Where the screenshot key puts its pictures.
+pub(crate) fn screenshot_folder(folder: PathBuf) {
+    *SCREENSHOTS.get() = Some(folder);
+}
+
+/// Write the last frame, the game's picture at its own size, as the next PNG of the folder.
+pub fn screenshot_png() {
+    let (last, w, h) = last_frame();
+    let Some(folder) = SCREENSHOTS.get().clone() else {
+        return;
+    };
+    if last.is_empty() {
+        return;
+    }
+    let written = std::fs::create_dir_all(&folder).and_then(|()| {
+        let path = (1..)
+            .map(|n| folder.join(format!("cultures-{n:04}.png")))
+            .find(|p| !p.exists())
+            .unwrap_or_else(|| folder.join("cultures.png"));
+        let file = std::io::BufWriter::new(std::fs::File::create(&path)?);
+        let mut encoder = png::Encoder::new(file, w as u32, h as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let rgb: Vec<u8> = last
+            .iter()
+            .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8])
+            .collect();
+        encoder.write_header()?.write_image_data(&rgb)?;
+        Ok(path)
+    });
+    match written {
+        Ok(path) => {
+            eprintln!("screenshot: {}", path.display());
+            #[cfg(target_os = "emscripten")]
+            crate::host::web::download(&path);
+        }
+        Err(e) => eprintln!("screenshot: {e}"),
+    }
 }
 
 /// Write the last frame to a 24-bit BMP file.

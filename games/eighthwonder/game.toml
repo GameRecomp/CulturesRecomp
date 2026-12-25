@@ -47,6 +47,34 @@ sha256 = "7ea1ff9d9cac9a2df1155379a0b314586a538cc5433430d48c34aa3b0188edb4"
 variants = ["gog-en", "gog-de"]
 
 [binary.patch]
+code = [
+    { at = 0x0042d912, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
+    { at = 0x0042d938, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
+    { at = 0x0046a982, from = "83 f8 12", to = "83 f8 1e" }, # attack radius: the hard limit 18 is 30
+    { at = 0x0040baa6, from = "75 27", to = "66 90" }, # marker: none half made on the map border
+    { at = 0x004742d1, from = "0f 85 3a 02 00 00", to = "0f 85 26 02 00 00" }, # vehicle: a finished one ends the task instead of looping
+    { at = 0x004d88bd, from = "8b 0d", to = "eb 33" }, # multiplayer: the chosen music stays
+    { at = 0x004910a2, from = "80 3d", to = "eb 13" }, # multiplayer: the DirectMusic button works
+    { at = 0x004dd6a0, from = "6a 22", to = "6a 2a" }, # multiplayer: guaranteed delivery
+    { at = 0x004dd6bb, from = "6a 42", to = "6a 4a" }, # multiplayer: guaranteed delivery
+    { at = 0x004dd6e2, from = "6a 02", to = "6a 0a" }, # multiplayer: guaranteed delivery
+    { at = 0x004dd76f, from = "6a 20", to = "6a 28" }, # multiplayer: guaranteed delivery
+    { at = 0x004dd79c, from = "bf 00 00 00 80", to = "bf 08 00 00 80" }, # multiplayer: guaranteed delivery
+    { at = 0x004e03b1, from = "8d 46 0c 50 89 45 f4 ff 15 10 31 4f 00", to = "90 90 90 90 90 90 90 90 90 90 90 90 90" }, # multiplayer: no lock over the transfer
+    { at = 0x004e0684, from = "ff 75 f4 ff 15 0c 31 4f 00", to = "90 90 90 90 90 90 90 90 90" }, # multiplayer: no lock over the transfer
+    { at = 0x004da009, from = "6a 32", to = "6a 10" }, # multiplayer: faster while a map is sent
+    { at = 0x004da372, from = "6a 32", to = "6a 10" }, # multiplayer: faster while a map is sent
+    { at = 0x004dd7cb, from = "68 b8 0b 00 00", to = "68 58 1b 00 00" }, # multiplayer: 7 s before a message counts as lost
+    { at = 0x004e03a4, from = "b8 68 11 00 00", to = "b8 68 51 00 00" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e0560, from = "68 00 08 00 00", to = "68 00 50 00 00" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e0566, from = "8d 85 98 ee ff ff", to = "8d 85 b0 ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e057f, from = "c6 85 98 f6 ff ff 0f", to = "c6 85 98 ae ff ff 0f" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e0588, from = "8d bd 9c f6 ff ff", to = "8d bd 9c ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e0599, from = "89 85 ac f6 ff ff", to = "89 85 ac ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e05ad, from = "e8 be 5b 00 00", to = "90 90 90 90 90" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004e05b8, from = "8d 85 98 f6 ff ff", to = "8d 85 98 ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004dd792, from = "c7 45 f8 18 08 00 00", to = "c7 45 f8 18 50 00 00" }, # multiplayer: map and saved game in larger pieces
+]
 points = [
     0x00401255, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
     0x004c11e6, # options: video tab: the "Screen Resolution" heading
@@ -65,6 +93,102 @@ points = [
     0x004c1965, # recomp button: "Restart Game" has been added
     0x00401967, # resolution: the main loop applies a change that is pending
     0x00478c31, # resolution: the engine is about to refuse a size it did not list
+    0x00486917, # fix: particles outside the map are given a place in it
+    0x004e1175, # fix: the host keeps control after loading a game
+    0x00407016, # feature: Missions
+    0x00407118, # feature: Tributes
+    0x00409d0d, # feature: path searches
+    0x0040aa54, # feature: Houses
+    0x0040aa67, # feature: Houses: a counter is about to be set
+    0x0040aa6f, # feature: Houses
+    0x0040aab5, # feature: Houses
+    0x0040b2a1, # feature: Humans
+    0x0040b2b4, # feature: Humans: a counter is about to be set
+    0x0040b2bc, # feature: Humans
+    0x0040b302, # feature: Humans
+    0x0040bb42, # feature: Objects
+    0x0040bb57, # feature: Objects: a counter is about to be set
+    0x0040bb5e, # feature: Objects
+    0x0040bb9e, # feature: Objects
+    0x00417712, # feature: assistant: more men every 30 s
+    0x004177d9, # feature: assistant: what was asked for
+    0x004177e4, # feature: assistant: the cap asked for
+    0x004177f4, # feature: assistant: what was asked for
+    0x004177fd, # feature: assistant: the cap asked for
+    0x0041780a, # feature: assistant: what was asked for
+    0x00417815, # feature: assistant: the cap asked for
+    0x00417825, # feature: assistant: what was asked for
+    0x0041782e, # feature: assistant: the cap asked for
+    0x0041783a, # feature: assistant: what was asked for
+    0x00417843, # feature: assistant: the cap asked for
+    0x0041784f, # feature: assistant: what was asked for
+    0x0041785a, # feature: assistant: the cap asked for
+    0x00417862, # feature: assistant: a baby every 2 s
+    0x0041817b, # feature: assistant: a soldier every 5 s
+    0x00418205, # feature: assistant: soldiers of any tribe
+    0x004183ad, # feature: assistant: a soldier every 5 s
+    0x00418437, # feature: assistant: soldiers of any tribe
+    0x004185df, # feature: assistant: a soldier every 5 s
+    0x00418669, # feature: assistant: soldiers of any tribe
+    0x00418af5, # feature: assistant: how many can be asked for
+    0x00419df1, # feature: Tributes
+    0x00419e29, # feature: Tributes
+    0x00419e54, # feature: Tributes
+    0x00419e80, # feature: tributes: read what the file holds
+    0x00419e87, # feature: tributes: keep what the table holds
+    0x00419ecc, # feature: Tributes
+    0x0041c0a6, # feature: Animals
+    0x0041c0bc, # feature: Animals: a counter is about to be set
+    0x0041c0c4, # feature: Animals
+    0x0041c10a, # feature: Animals
+    0x0041cd61, # feature: Pathfinders
+    0x0041cd73, # feature: Pathfinders: a counter is about to be set
+    0x0041cd7a, # feature: Pathfinders
+    0x0041cdc0, # feature: Pathfinders
+    0x0041cf65, # feature: Missions
+    0x0041d027, # feature: Missions
+    0x0041d049, # feature: Missions
+    0x0041d07f, # feature: missions: read what the file holds
+    0x0041d086, # feature: missions: keep what the table holds
+    0x0041d092, # feature: Missions
+    0x0041d0c5, # feature: Missions
+    0x00425ff0, # feature: Missions
+    0x004260da, # feature: Tributes
+    0x0043f2ec, # feature: walls next to obstructions
+    0x0044acc5, # feature: exploration ranges
+    0x00473a2b, # feature: walking speed of two tribes
+    0x00473a32, # feature: walking speed of two tribes
+    0x004b0281, # feature: list filters: as they were
+    0x004b028d, # feature: list filters: the button toggles
+    0x004b0292, # feature: list filters: as they were
+    0x004b029e, # feature: list filters: the button toggles
+    0x004b02a3, # feature: list filters: as they were
+    0x004b02af, # feature: list filters: the button toggles
+    0x004b02b1, # feature: list filters: as they were
+    0x004b02bd, # feature: list filters: the button toggles
+    0x004b02bf, # feature: list filters: as they were
+    0x004b02cb, # feature: list filters: the button toggles
+    0x004b02cd, # feature: list filters: as they were
+    0x004b02d9, # feature: list filters: the button toggles
+    0x004b02db, # feature: list filters: as they were
+    0x004b02e7, # feature: list filters: the button toggles
+    0x004b02e9, # feature: list filters: as they were
+    0x004b02f5, # feature: list filters: the button toggles
+    0x004b02f7, # feature: list filters: as they were
+    0x004b0303, # feature: list filters: the button toggles
+    0x004b0305, # feature: list filters: as they were
+    0x004b0311, # feature: list filters: the button toggles
+    0x004b0313, # feature: list filters: as they were
+    0x004b031f, # feature: list filters: the button toggles
+    0x004b0321, # feature: list filters: as they were
+    0x004b032d, # feature: list filters: the button toggles
+    0x004bc707, # feature: shortcuts
+    0x004c1f14, # feature: assistant: ten at a time with Shift
+    0x004dd77b, # feature: multiplayer: these messages must arrive too
+    0x004dd784, # feature: multiplayer: these messages must arrive too
+    0x004dd790, # feature: multiplayer: these messages must arrive too
+    0x004e010d, # feature: multiplayer: the transfer thread rests between looks
+    0x004f2896, # feature: tributes: the walk over them
 ]
 
 [[binary]]
@@ -77,6 +201,34 @@ sha256 = "5d0c5751ab2a8f18ad2a9c428e08301d8ad965b5217bee854751b3a1fc7f49fc"
 variants = ["gog-es"]
 
 [binary.patch]
+code = [
+    { at = 0x0042d0db, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
+    { at = 0x0042d101, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
+    { at = 0x0046985e, from = "83 f8 12", to = "83 f8 1e" }, # attack radius: the hard limit 18 is 30
+    { at = 0x0040b4b8, from = "75 27", to = "66 90" }, # marker: none half made on the map border
+    { at = 0x00473236, from = "0f 85 33 02 00 00", to = "0f 85 29 02 00 00" }, # vehicle: a finished one ends the task instead of looping
+    { at = 0x004d6834, from = "8b 0d", to = "eb 36" }, # multiplayer: the chosen music stays
+    { at = 0x0048fd1e, from = "80 3d", to = "eb 13" }, # multiplayer: the DirectMusic button works
+    { at = 0x004db5a3, from = "6a 22", to = "6a 2a" }, # multiplayer: guaranteed delivery
+    { at = 0x004db5bb, from = "6a 42", to = "6a 4a" }, # multiplayer: guaranteed delivery
+    { at = 0x004db5dc, from = "6a 02", to = "6a 0a" }, # multiplayer: guaranteed delivery
+    { at = 0x004db662, from = "6a 20", to = "6a 28" }, # multiplayer: guaranteed delivery
+    { at = 0x004db689, from = "bf 00 00 00 80", to = "bf 08 00 00 80" }, # multiplayer: guaranteed delivery
+    { at = 0x004de282, from = "8d 46 0c 50 89 45 f4 ff 15 14 11 4f 00", to = "90 90 90 90 90 90 90 90 90 90 90 90 90" }, # multiplayer: no lock over the transfer
+    { at = 0x004de516, from = "ff 75 f4 ff 15 10 11 4f 00", to = "90 90 90 90 90 90 90 90 90" }, # multiplayer: no lock over the transfer
+    { at = 0x004d7f5a, from = "6a 32", to = "6a 10" }, # multiplayer: faster while a map is sent
+    { at = 0x004d82ac, from = "6a 32", to = "6a 10" }, # multiplayer: faster while a map is sent
+    { at = 0x004db6bb, from = "68 b8 0b 00 00", to = "68 58 1b 00 00" }, # multiplayer: 7 s before a message counts as lost
+    { at = 0x004de275, from = "b8 68 11 00 00", to = "b8 68 51 00 00" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de429, from = "68 00 08 00 00", to = "68 00 50 00 00" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de42f, from = "8d 85 98 ee ff ff", to = "8d 85 b0 ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de448, from = "c6 85 98 f6 ff ff 0f", to = "c6 85 98 ae ff ff 0f" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de451, from = "8d bd 9c f6 ff ff", to = "8d bd 9c ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de462, from = "89 85 ac f6 ff ff", to = "89 85 ac ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de476, from = "e8 55 5b 00 00", to = "90 90 90 90 90" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004de481, from = "8d 85 98 f6 ff ff", to = "8d 85 98 ae ff ff" }, # multiplayer: map and saved game in larger pieces
+    { at = 0x004db682, from = "c7 45 f8 18 08 00 00", to = "c7 45 f8 18 50 00 00" }, # multiplayer: map and saved game in larger pieces
+]
 points = [
     0x0040125d, # resolution: game.ini was read (games/c2engine/patch_resolution.c)
     0x004bf59f, # options: video tab: the "Screen Resolution" heading
@@ -95,6 +247,102 @@ points = [
     0x004bfd1d, # recomp button: "Restart Game" has been added
     0x00401963, # resolution: the main loop applies a change that is pending
     0x00477b3c, # resolution: the engine is about to refuse a size it did not list
+    0x004856c9, # fix: particles outside the map are given a place in it
+    0x004df01d, # fix: the host keeps control after loading a game
+    0x00406aee, # feature: Missions
+    0x00406bf0, # feature: Tributes
+    0x00409796, # feature: path searches
+    0x0040a482, # feature: Houses
+    0x0040a495, # feature: Houses: a counter is about to be set
+    0x0040a49d, # feature: Houses
+    0x0040a4e3, # feature: Houses
+    0x0040aca6, # feature: Humans
+    0x0040acb9, # feature: Humans: a counter is about to be set
+    0x0040acc1, # feature: Humans
+    0x0040ad07, # feature: Humans
+    0x0040b554, # feature: Objects
+    0x0040b569, # feature: Objects: a counter is about to be set
+    0x0040b570, # feature: Objects
+    0x0040b5b0, # feature: Objects
+    0x00416f2c, # feature: assistant: more men every 30 s
+    0x00416ff3, # feature: assistant: what was asked for
+    0x00416ffe, # feature: assistant: the cap asked for
+    0x0041700e, # feature: assistant: what was asked for
+    0x00417017, # feature: assistant: the cap asked for
+    0x00417024, # feature: assistant: what was asked for
+    0x0041702f, # feature: assistant: the cap asked for
+    0x0041703f, # feature: assistant: what was asked for
+    0x00417048, # feature: assistant: the cap asked for
+    0x00417054, # feature: assistant: what was asked for
+    0x0041705d, # feature: assistant: the cap asked for
+    0x00417069, # feature: assistant: what was asked for
+    0x00417074, # feature: assistant: the cap asked for
+    0x0041707c, # feature: assistant: a baby every 2 s
+    0x00417983, # feature: assistant: a soldier every 5 s
+    0x00417a04, # feature: assistant: soldiers of any tribe
+    0x00417bb7, # feature: assistant: a soldier every 5 s
+    0x00417c38, # feature: assistant: soldiers of any tribe
+    0x00417deb, # feature: assistant: a soldier every 5 s
+    0x00417e6c, # feature: assistant: soldiers of any tribe
+    0x00418302, # feature: assistant: how many can be asked for
+    0x004195de, # feature: Tributes
+    0x00419616, # feature: Tributes
+    0x00419641, # feature: Tributes
+    0x0041966d, # feature: tributes: read what the file holds
+    0x00419674, # feature: tributes: keep what the table holds
+    0x004196b9, # feature: Tributes
+    0x0041b84c, # feature: Animals
+    0x0041b862, # feature: Animals: a counter is about to be set
+    0x0041b86a, # feature: Animals
+    0x0041b8b0, # feature: Animals
+    0x0041c516, # feature: Pathfinders
+    0x0041c528, # feature: Pathfinders: a counter is about to be set
+    0x0041c52f, # feature: Pathfinders
+    0x0041c575, # feature: Pathfinders
+    0x0041c714, # feature: Missions
+    0x0041c7d6, # feature: Missions
+    0x0041c7f8, # feature: Missions
+    0x0041c82e, # feature: missions: read what the file holds
+    0x0041c835, # feature: missions: keep what the table holds
+    0x0041c841, # feature: Missions
+    0x0041c874, # feature: Missions
+    0x00425827, # feature: Missions
+    0x00425911, # feature: Tributes
+    0x0043e92a, # feature: walls next to obstructions
+    0x00449fd3, # feature: exploration ranges
+    0x004729ac, # feature: walking speed of two tribes
+    0x004729b3, # feature: walking speed of two tribes
+    0x004ae8cc, # feature: list filters: as they were
+    0x004ae8d8, # feature: list filters: the button toggles
+    0x004ae8dd, # feature: list filters: as they were
+    0x004ae8e9, # feature: list filters: the button toggles
+    0x004ae8ee, # feature: list filters: as they were
+    0x004ae8fa, # feature: list filters: the button toggles
+    0x004ae8fc, # feature: list filters: as they were
+    0x004ae908, # feature: list filters: the button toggles
+    0x004ae90a, # feature: list filters: as they were
+    0x004ae916, # feature: list filters: the button toggles
+    0x004ae918, # feature: list filters: as they were
+    0x004ae924, # feature: list filters: the button toggles
+    0x004ae926, # feature: list filters: as they were
+    0x004ae932, # feature: list filters: the button toggles
+    0x004ae934, # feature: list filters: as they were
+    0x004ae940, # feature: list filters: the button toggles
+    0x004ae942, # feature: list filters: as they were
+    0x004ae94e, # feature: list filters: the button toggles
+    0x004ae950, # feature: list filters: as they were
+    0x004ae95c, # feature: list filters: the button toggles
+    0x004ae95e, # feature: list filters: as they were
+    0x004ae96a, # feature: list filters: the button toggles
+    0x004ae96c, # feature: list filters: as they were
+    0x004ae978, # feature: list filters: the button toggles
+    0x004baae8, # feature: shortcuts
+    0x004c04d0, # feature: assistant: ten at a time with Shift
+    0x004db66e, # feature: multiplayer: these messages must arrive too
+    0x004db677, # feature: multiplayer: these messages must arrive too
+    0x004db680, # feature: multiplayer: these messages must arrive too
+    0x004ddfdb, # feature: multiplayer: the transfer thread rests between looks
+    0x004f0705, # feature: tributes: the walk over them
 ]
 
 [[binary]]
