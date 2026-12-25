@@ -344,8 +344,12 @@ then has each size once. `settings.ini`'s `resolution` (`window x1` to `x3`: the
   opens.
 - **C2 engine** (`games/c2engine/patch_resolution.c`): the screen size comes from `game.ini` once, in the start-up
   function, which lays out the menus and the game screen for it; the only other use of `gfx_screen_width` writes
-  `game.ini` back. There is no in-game resolution choice and no path that changes the size later, so the size of
-  the window when the game starts is the one it plays at; a later resize scales the picture.
+  `game.ini` back. The engine does change the size while running: its "Video" tab's list (hidden here) notes a
+  size in the application object (`Game.exe` GOG EN: `0x401936`; wanted at +0x1c, depth +0x24, pending +0x18) and a
+  function of the main loop (`0x401967`) applies it through `0x4017a7`, which lays a mission's interface out anew.
+  A point there notes the window's size once it has rested for 300 ms (`app/src/patches/c2engine.rs`). The check of
+  the mode against the list DirectDraw gave at the start (`0x474e96`) is answered with yes. The main menu is not
+  laid out again **(open)**: it is scaled until a mission starts.
 
 ## Fixed pictures and movies on a wide screen
 

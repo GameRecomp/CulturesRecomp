@@ -48,6 +48,8 @@ points = [
     0x004c291c, # recomp button: the first button of the page is laid out
     0x004c0aaa, # recomp button: the options window hears a command
     0x004c29ba, # recomp button: "Restart Game" has been added
+    0x00401967, # resolution: the main loop applies a change that is pending
+    0x00479b03, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -76,6 +78,8 @@ points = [
     0x004c0600, # recomp button: the first button of the page is laid out
     0x004be7a7, # recomp button: the options window hears a command
     0x004c069e, # recomp button: "Restart Game" has been added
+    0x00401963, # resolution: the main loop applies a change that is pending
+    0x0047838f, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -102,6 +106,8 @@ points = [
     0x004c2880, # recomp button: the first button of the page is laid out
     0x004c0a0e, # recomp button: the options window hears a command
     0x004c291e, # recomp button: "Restart Game" has been added
+    0x00401967, # resolution: the main loop applies a change that is pending
+    0x00479a46, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]

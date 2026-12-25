@@ -63,6 +63,8 @@ points = [
     0x004c18c7, # recomp button: the first button of the page is laid out
     0x004bfa55, # recomp button: the options window hears a command
     0x004c1965, # recomp button: "Restart Game" has been added
+    0x00401967, # resolution: the main loop applies a change that is pending
+    0x00478c31, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -91,6 +93,8 @@ points = [
     0x004bfc7f, # recomp button: the first button of the page is laid out
     0x004bde26, # recomp button: the options window hears a command
     0x004bfd1d, # recomp button: "Restart Game" has been added
+    0x00401963, # resolution: the main loop applies a change that is pending
+    0x00477b3c, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -117,6 +121,8 @@ points = [
     0x004bfbda, # recomp button: the first button of the page is laid out
     0x004bdd81, # recomp button: the options window hears a command
     0x004bfc78, # recomp button: "Restart Game" has been added
+    0x00401963, # resolution: the main loop applies a change that is pending
+    0x00477abb, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -143,6 +149,8 @@ points = [
     0x004c184b, # recomp button: the first button of the page is laid out
     0x004bf9d9, # recomp button: the options window hears a command
     0x004c18e9, # recomp button: "Restart Game" has been added
+    0x00401967, # resolution: the main loop applies a change that is pending
+    0x00478be2, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
@@ -169,6 +177,8 @@ points = [
     0x004bfbda, # recomp button: the first button of the page is laid out
     0x004bdd81, # recomp button: the options window hears a command
     0x004bfc78, # recomp button: "Restart Game" has been added
+    0x00401963, # resolution: the main loop applies a change that is pending
+    0x00477abb, # resolution: the engine is about to refuse a size it did not list
 ]
 
 [[binary]]
