@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! How the game is shown: the settings, from `settings.ini` in the user directory and from the
-//! environment.
+//! How the game is shown and played: the settings, from `config.json` in the user directory and
+//! from the environment.
 
 use crate::state::Global;
 use std::path::{Path, PathBuf};
 
 /// How the frame is shown in the window.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Display {
     /// 0: as large as fits, keeping the aspect ratio; 1 to 8: exactly that many host pixels per
     /// pixel of the frame.
@@ -25,6 +26,12 @@ pub struct Display {
     pub game_scale: i32,
     /// The mouse pointer is the system's, not one the game draws.
     pub hardware_cursor: bool,
+    /// Only the sharp "pixel art" filter between sharp and smooth (with `smooth`).
+    pub pixel_art: bool,
+    /// A gamepad moves the pointer and clicks.
+    pub gamepad: bool,
+    /// A long press is a right click, and two fingers dragged scroll the map.
+    pub touch_gestures: bool,
 }
 
 impl Default for Display {
@@ -38,6 +45,9 @@ impl Default for Display {
             max_fps: 0,
             game_scale: 10,
             hardware_cursor: true,
+            pixel_art: false,
+            gamepad: true,
+            touch_gestures: true,
         }
     }
 }
@@ -45,39 +55,6 @@ impl Default for Display {
 /// As many frames a second as a common screen shows; a game drawing as many as it can keeps a
 /// processor busy (and a phone warm).
 const DEFAULT_FPS: i32 = 60;
-
-const DEFAULTS: &str = "\
-# How the game is shown. Change a value and start the game again.
-
-# fit: as large as fits the window or the screen.
-# 1, 2, 3 or 4: that many pixels of the screen for each pixel of the game
-# (sharpest; the window is sized to it).
-scale = fit
-
-# sharp or smooth: how the picture is scaled.
-pixels = sharp
-
-# yes or no. Alt+Enter switches while playing.
-fullscreen = no
-
-# The resolution the game plays at (its menus may keep their own).
-# window x1 (the default): the size of the window (of the screen when full
-# screen), following it when it changes. window x1.5, x2, x2.5, x3: that
-# size divided by 1.5, 2, 2.5 or 3 (larger interface and figures). The
-# game screen is at least 800x600. screen: the size of the screen. A size
-# such as 1920x1080 or 2560x1080 (any shape). off: only the game's own
-# resolutions and its own setting. A game's options page may choose too.
-resolution = window x1
-
-# yes (the default): the mouse pointer is the system's (smooth, at the
-# screen's rate). no: the game's own setting.
-hardware_cursor = yes
-
-# At most this many frames a second, so that the processor rests between
-# frames (cooler and quieter; fewer are less smooth): for example 30.
-# max: as many as the screen shows.
-fps = 60
-";
 
 /// A factor such as 1.5 (or 1,5) in tenths, 10 to 80; 10 for anything else.
 fn scale_tenths(text: &str) -> i32 {
@@ -110,7 +87,10 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
                 d.scale = 0;
             }
         }
-        "pixels" => d.smooth = value == "smooth",
+        "pixels" => {
+            d.smooth = value == "smooth" || value == "pixelart";
+            d.pixel_art = value == "pixelart";
+        }
         "fullscreen" => d.fullscreen = yes(value),
         "fps" => {
             d.max_fps = number(value);
@@ -147,96 +127,77 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
     }
 }
 
-/// `key = value` lines; '#' starts a comment.
-pub fn parse(d: &mut Display, text: &str) {
-    for line in text.lines() {
-        let line = line.split('#').next().unwrap_or_default();
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let (key, value) = (key.trim(), value.trim().to_ascii_lowercase());
-        if !key.is_empty() && !value.is_empty() {
-            set(d, key, &value);
-        }
-    }
+struct Stored {
+    path: PathBuf,
+    /// What the file holds: without the environment's overrides.
+    saved: Display,
 }
 
-static PATH: Global<Option<PathBuf>> = Global::new(None);
+static STORED: Global<Option<Stored>> = Global::new(None);
 
-/// The file with the lines of the settings that change while playing (full screen, and the
-/// resolution) replaced.
-fn rewrite(text: &str, d: &Display) -> String {
-    let fullscreen = format!("fullscreen = {}\n", if d.fullscreen { "yes" } else { "no" });
-    let resolution = if d.game_w < 0 {
-        let s = if d.game_scale >= 10 { d.game_scale } else { 10 };
-        let what = if d.game_w == -2 { "screen" } else { "window" };
-        if s % 10 != 0 {
-            format!("resolution = {what} x{}.{}\n", s / 10, s % 10)
-        } else {
-            format!("resolution = {what} x{}\n", s / 10)
-        }
-    } else if d.game_w > 0 && d.game_h > 0 {
-        format!("resolution = {}x{}\n", d.game_w, d.game_h)
-    } else {
-        "resolution = off\n".to_string()
-    };
-    let replacements = [("fullscreen", &fullscreen), ("resolution", &resolution)];
-    let mut done = [false; 2];
-    let mut out = String::new();
-    for line in text.split_inclusive('\n') {
-        let start = line.trim_start_matches([' ', '\t']);
-        let setting = start.split_once('=').map(|s| s.0.trim_end());
-        // game_scale, from an older settings.ini, is in the resolution now: its line goes.
-        if setting == Some("game_scale") {
-            continue;
-        }
-        match replacements.iter().position(|r| Some(r.0) == setting) {
-            Some(i) => {
-                out.push_str(replacements[i].1);
-                done[i] = true;
-            }
-            None => out.push_str(line),
-        }
-    }
-    for (i, r) in replacements.iter().enumerate() {
-        if !done[i] {
-            out.push_str(r.1);
-        }
-    }
-    out
-}
-
-/// Write the settings that change while playing back to the file [`display_load`] read.
-pub fn display_store() {
-    if let Some(path) = PATH.get() {
-        let text = std::fs::read_to_string(&*path).unwrap_or_default();
+fn write(s: &Stored) {
+    if let Ok(mut text) = serde_json::to_string_pretty(&s.saved) {
+        text.push('\n');
         // A file that cannot be written keeps the old settings.
-        let _ = std::fs::write(&*path, rewrite(&text, &crate::display_get()));
+        let _ = std::fs::write(&s.path, text);
     }
 }
 
-/// Read display settings from `settings.ini` in `user_dir` (created with the defaults and
-/// comments if it is missing), then from the environment (`RC_SCALE`, `RC_PIXELS`,
-/// `RC_FULLSCREEN`, `RC_RESOLUTION`, ...), and apply them.
-pub fn display_load(user_dir: Option<&Path>) {
-    let mut d = Display {
+/// Write the settings that change while playing (full screen, and the resolution) back to the
+/// file [`display_load`] read.
+pub fn display_store() {
+    let now = crate::display_get();
+    if let Some(s) = STORED.get() {
+        s.saved.fullscreen = now.fullscreen;
+        (s.saved.game_w, s.saved.game_h, s.saved.game_scale) =
+            (now.game_w, now.game_h, now.game_scale);
+        write(s);
+    }
+}
+
+/// Apply settings the user chose in the menu, and keep them.
+pub fn change(d: &Display) {
+    crate::display(d);
+    if let Some(s) = STORED.get() {
+        s.saved = *d;
+        write(s);
+    }
+}
+
+/// The settings of a new user directory.
+fn defaults() -> Display {
+    Display {
         max_fps: DEFAULT_FPS,
+        game_w: -1,
+        game_h: -1,
         ..Display::default()
-    };
-    if cfg!(target_os = "emscripten") {
-        // A browser has no settings.ini: the page's size, as large (window x1).
-        (d.game_w, d.game_h) = (-1, -1);
-    } else if let Some(dir) = user_dir {
-        let path = dir.join("settings.ini");
-        match std::fs::read_to_string(&path) {
-            Ok(text) => parse(&mut d, &text),
-            Err(_) => {
-                // A new user directory: the defaults, as written.
-                set(&mut d, "resolution", "window");
-                let _ = std::fs::write(&path, DEFAULTS);
+    }
+}
+
+fn read(dir: &Path) -> Display {
+    std::fs::read_to_string(dir.join("config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(defaults)
+}
+
+/// Read the settings from `config.json` in `user_dir` (written if it is missing), then from the
+/// environment (`RC_SCALE`, `RC_PIXELS`, `RC_FULLSCREEN`, `RC_RESOLUTION`, ...), and apply them.
+pub fn display_load(user_dir: Option<&Path>) {
+    let mut d = defaults();
+    // A browser has no file of settings: the page's size, as large (window x1).
+    if !cfg!(target_os = "emscripten") {
+        if let Some(dir) = user_dir {
+            d = read(dir);
+            let stored = Stored {
+                path: dir.join("config.json"),
+                saved: d,
+            };
+            if !stored.path.exists() {
+                write(&stored);
             }
+            *STORED.get() = Some(stored);
         }
-        *PATH.get() = Some(path);
     }
     for (variable, key) in [
         ("RC_SCALE", "scale"),
@@ -293,18 +254,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_are_read_and_written_back() {
+    fn values_of_the_environment_and_the_file() {
         let mut d = Display::default();
-        parse(
-            &mut d,
-            "fullscreen = yes\nresolution = window x1,5 # larger\nfps=max\ngame_scale=2\n",
-        );
+        set(&mut d, "fullscreen", "yes");
+        set(&mut d, "resolution", "window x1,5");
+        set(&mut d, "fps", "max");
+        set(&mut d, "game_scale", "2");
         assert!(d.fullscreen && d.game_w == -1 && d.max_fps == 0);
         assert_eq!(d.game_scale, 20);
-        d.fullscreen = false;
-        d.game_w = 1920;
-        d.game_h = 1080;
-        let text = rewrite("# a\nfullscreen = yes\ngame_scale = 2\n", &d);
-        assert_eq!(text, "# a\nfullscreen = no\nresolution = 1920x1080\n");
+        let text = serde_json::to_string(&d).unwrap_or_default();
+        assert_eq!(serde_json::from_str::<Display>(&text).ok(), Some(d));
+        let partial: Display = serde_json::from_str("{\"scale\": 2}").unwrap_or_default();
+        assert!(partial.scale == 2 && partial.gamepad);
     }
 }

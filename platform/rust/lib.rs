@@ -8,9 +8,11 @@
 pub mod audio;
 pub mod host;
 mod input;
+pub mod menu;
 pub mod settings;
 mod state;
 pub mod text;
+pub mod ui;
 mod video;
 
 pub use input::{poll, text_input};

@@ -8,7 +8,7 @@
 //!   `FRAME move X Y`, `FRAME down|up BUTTON` (1 left, 2 right, 3 middle), `FRAME wheel N`
 //!   (notches, positive away from the user), `FRAME key|keyup VK`, `FRAME focus 0|1`,
 //!   `FRAME area W H` (the window becomes W x H), `FRAME touch|pen|mouse` (what the pointer
-//!   events from here on come from), `FRAME wait PATH` (hold the script, not the game, until
+//!   events from here on come from), `FRAME menu` (the settings menu), `FRAME wait PATH` (hold the script, not the game, until
 //!   the file exists; later lines count from then: runs of several programs are lined up that
 //!   way) and `FRAME shot PATH` (a screenshot of the next frame).
 //! - `RC_RECORD=path`: write the input of this run as such a script (with `RC_CLOCK=virtual` it
@@ -145,6 +145,10 @@ impl Script {
                 }
                 "focus" => (e.kind, e.down) = (host::EV_FOCUS, i32::from(a != 0)),
                 "shot" => *shot = Some(rest),
+                // The settings menu, as F12 opens it (RC_UI_SCRIPT drives it).
+                "menu" => {
+                    rc_platform::menu::open();
+                }
                 "wait" if !rest.is_empty() => {
                     self.wait = Some(rest);
                     return events; // the next frames check for it

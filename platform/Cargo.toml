@@ -12,6 +12,9 @@ path = "rust/lib.rs"
 sdl3-sys = "0.7"
 sdl3-ttf-sys = "0.7"
 sdl3-mixer-sys = "0.7"
+egui = { version = "0.33", default-features = false, features = ["default_fonts"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # Unsafe code is what this crate is for (SDL's C interface).
 [lints.rust]

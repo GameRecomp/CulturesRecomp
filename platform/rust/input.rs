@@ -24,6 +24,26 @@ const TOUCH_SLOP: i32 = 12;
 const PINCH_STEP: f32 = 1.25;
 const FINGERS: usize = 10;
 const QUEUE: usize = 64;
+/// A finger resting this long is a right click.
+const LONG_PRESS_MS: u64 = 600;
+/// Two fingers dragged this far (window fraction) scroll; a tap with three opens the menu.
+const PAN_SLOP: f32 = 0.04;
+/// The pointer crosses the frame's height in this many seconds with the stick full over.
+const STICK_CROSSING_S: f32 = 1.2;
+const DEAD_ZONE: f32 = 0.2;
+
+#[derive(Default)]
+struct Pad {
+    /// The open gamepad, or null.
+    open: usize,
+    /// The pointer in frame pixels, and when it last moved.
+    pointer: (f32, f32),
+    moved_at: u64,
+    /// Arrow keys held for the right stick and two-finger scrolling.
+    arrows: [bool; 4],
+    start: bool,
+    back: bool,
+}
 
 struct Input {
     /// The fingers down now.
@@ -44,6 +64,12 @@ struct Input {
     text: Option<(i32, i32, i32, i32)>,
     /// A key that types came since the last text.
     key_typed: bool,
+    pad: Option<Pad>,
+    /// Where two fingers started, and the most fingers down since all were up.
+    pan: Option<(f32, f32)>,
+    most_fingers: usize,
+    panned: bool,
+    menu_wanted: bool,
 }
 
 static INPUT: Global<Input> = Global::new(Input {
@@ -56,6 +82,11 @@ static INPUT: Global<Input> = Global::new(Input {
     queued: VecDeque::new(),
     text: None,
     key_typed: false,
+    pad: None,
+    pan: None,
+    most_fingers: 0,
+    panned: false,
+    menu_wanted: false,
 });
 
 fn queue(e: Event) {
@@ -284,7 +315,169 @@ fn text_typed(text: &[u8]) {
     }
 }
 
-// ---- touch: a press held back, and pinching ----
+// ---- gamepad ----
+
+/// The window's mouse pointer to the frame position (x, y), and the move to the program.
+fn point_at(x: f32, y: f32) {
+    let v = video();
+    let (mut wx, mut wy) = (x, y);
+    // SAFETY: our window and renderer.
+    unsafe {
+        if !v.window.is_null() && !v.renderer.is_null() {
+            SDL_RenderCoordinatesToWindow(v.renderer, x, y, &mut wx, &mut wy);
+            SDL_WarpMouseInWindow(v.window, wx, wy);
+        }
+    }
+    INPUT.get().last = (x, y);
+    queue(Event {
+        kind: EV_MOUSE_MOVE,
+        x: x as i32,
+        y: y as i32,
+        ..Event::default()
+    });
+}
+
+fn mouse_button(button: i32, down: bool) {
+    let (x, y) = INPUT.get().last;
+    queue(Event {
+        kind: EV_MOUSE_BUTTON,
+        x: x as i32,
+        y: y as i32,
+        button,
+        down: down.into(),
+        ..Event::default()
+    });
+}
+
+fn wheel(notches: i32) {
+    let (x, y) = INPUT.get().last;
+    queue(Event {
+        kind: EV_WHEEL,
+        x: x as i32,
+        y: y as i32,
+        delta: notches * 120,
+        ..Event::default()
+    });
+}
+
+/// Hold the arrow keys (left, right, up, down) as wanted.
+fn arrows(wanted: [bool; 4]) {
+    const KEYS: [SDL_Scancode; 4] = [
+        SDL_SCANCODE_LEFT,
+        SDL_SCANCODE_RIGHT,
+        SDL_SCANCODE_UP,
+        SDL_SCANCODE_DOWN,
+    ];
+    let held = INPUT.get().pad.get_or_insert_with(Pad::default).arrows;
+    for i in 0..4 {
+        if held[i] != wanted[i] {
+            queue_key(KEYS[i], wanted[i]);
+        }
+    }
+    INPUT.get().pad.get_or_insert_with(Pad::default).arrows = wanted;
+}
+
+fn gamepad_button(button: SDL_GamepadButton, down: bool) {
+    let pad = INPUT.get().pad.get_or_insert_with(Pad::default);
+    match button {
+        SDL_GAMEPAD_BUTTON_START => pad.start = down,
+        SDL_GAMEPAD_BUTTON_BACK => pad.back = down,
+        _ => {}
+    }
+    if button == SDL_GAMEPAD_BUTTON_GUIDE && down || pad.start && pad.back && down {
+        INPUT.get().menu_wanted = true;
+        return;
+    }
+    if !video().display.gamepad {
+        return;
+    }
+    let key = |s| queue_key(s, down);
+    match button {
+        SDL_GAMEPAD_BUTTON_SOUTH => mouse_button(1, down),
+        SDL_GAMEPAD_BUTTON_EAST => mouse_button(2, down),
+        SDL_GAMEPAD_BUTTON_WEST => key(SDL_SCANCODE_SPACE),
+        SDL_GAMEPAD_BUTTON_NORTH => key(SDL_SCANCODE_RETURN),
+        SDL_GAMEPAD_BUTTON_START => key(SDL_SCANCODE_ESCAPE),
+        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER if down => wheel(-1),
+        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER if down => wheel(1),
+        SDL_GAMEPAD_BUTTON_DPAD_LEFT => key(SDL_SCANCODE_LEFT),
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT => key(SDL_SCANCODE_RIGHT),
+        SDL_GAMEPAD_BUTTON_DPAD_UP => key(SDL_SCANCODE_UP),
+        SDL_GAMEPAD_BUTTON_DPAD_DOWN => key(SDL_SCANCODE_DOWN),
+        _ => {}
+    }
+}
+
+/// The sticks: the left one moves the pointer, the right one scrolls.
+fn gamepad_sticks(now: u64) {
+    let v = video();
+    let frame = v.frame;
+    let enabled = v.display.gamepad;
+    let Some(pad) = INPUT.get().pad.as_mut().filter(|p| p.open != 0 && enabled) else {
+        return;
+    };
+    let gamepad = pad.open as *mut SDL_Gamepad;
+    let axis = |a| {
+        // SAFETY: an open gamepad.
+        let v = f32::from(unsafe { SDL_GetGamepadAxis(gamepad, a) }) / 32767.0;
+        if v.abs() < DEAD_ZONE {
+            0.0
+        } else {
+            v
+        }
+    };
+    let (x, y) = (axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY));
+    let (rx, ry) = (axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY));
+    let dt = now.saturating_sub(pad.moved_at).min(100) as f32 / 1000.0;
+    pad.moved_at = now;
+    let scroll = [rx < -0.5, rx > 0.5, ry < -0.5, ry > 0.5];
+    let changed = scroll != pad.arrows;
+    let mut to = None;
+    if x != 0.0 || y != 0.0 {
+        let speed = frame.1 as f32 / STICK_CROSSING_S * dt;
+        pad.pointer.0 = (pad.pointer.0 + x * x.abs() * speed).clamp(0.0, frame.0 as f32 - 1.0);
+        pad.pointer.1 = (pad.pointer.1 + y * y.abs() * speed).clamp(0.0, frame.1 as f32 - 1.0);
+        to = Some(pad.pointer);
+    } else {
+        pad.pointer = INPUT.get().last;
+    }
+    if let Some((x, y)) = to {
+        point_at(x, y);
+    }
+    if changed {
+        arrows(scroll);
+    }
+}
+
+// ---- touch: a press held back, pinching and scrolling ----
+
+/// Two fingers dragged hold arrow keys; three tapped open the menu.
+fn two_fingers() {
+    let i = INPUT.get();
+    i.most_fingers = i.most_fingers.max(i.fingers.len());
+    if i.fingers.len() != 2 || !video().display.touch_gestures {
+        return;
+    }
+    let (a, b) = (i.fingers[0], i.fingers[1]);
+    let middle = ((a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0);
+    let start = *i.pan.get_or_insert(middle);
+    let (dx, dy) = (middle.0 - start.0, middle.1 - start.1);
+    // The map follows the fingers: dragging right shows what is to the left.
+    let held = [dx > PAN_SLOP, dx < -PAN_SLOP, dy > PAN_SLOP, dy < -PAN_SLOP];
+    if held.contains(&true) {
+        i.panned = true;
+    }
+    arrows(held);
+}
+
+fn fingers_up() {
+    let i = INPUT.get();
+    if i.most_fingers == 3 && !i.panned {
+        i.menu_wanted = true;
+    }
+    (i.pinching, i.pan, i.most_fingers, i.panned) = (false, None, 0, false);
+    arrows([false; 4]);
+}
 
 fn finger_set(id: SDL_FingerID, x: f32, y: f32, down: bool) {
     let f = &mut INPUT.get().fingers;
@@ -401,6 +594,7 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                     return None; // SDL's touches from the mouse
                 }
                 finger_set(t.fingerID, t.x, t.y, true);
+                two_fingers();
                 let i = INPUT.get();
                 if SDL_EventType(ev.r#type) == SDL_EVENT_FINGER_DOWN
                     && i.fingers.len() >= 2
@@ -415,7 +609,7 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                 if t.touchID != SDL_MOUSE_TOUCHID {
                     finger_set(t.fingerID, 0.0, 0.0, false);
                     if INPUT.get().fingers.is_empty() {
-                        INPUT.get().pinching = false;
+                        fingers_up();
                     }
                 }
                 None
@@ -473,6 +667,12 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
             }
             SDL_EVENT_KEY_DOWN | SDL_EVENT_KEY_UP => {
                 let k = ev.key;
+                if k.scancode == SDL_SCANCODE_F12 {
+                    if k.down && !k.repeat {
+                        INPUT.get().menu_wanted = true;
+                    }
+                    return None;
+                }
                 if !cfg!(target_os = "emscripten")
                     && k.scancode == SDL_SCANCODE_RETURN
                     && k.r#mod & SDL_KMOD_ALT != SDL_KMOD_NONE
@@ -503,6 +703,20 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                 }
                 None
             }
+            SDL_EVENT_GAMEPAD_ADDED => {
+                let pad = INPUT.get().pad.get_or_insert_with(Pad::default);
+                if pad.open == 0 {
+                    pad.open = SDL_OpenGamepad(ev.gdevice.which) as usize;
+                }
+                None
+            }
+            SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
+                gamepad_button(
+                    SDL_GamepadButton(i32::from(ev.gbutton.button)),
+                    ev.gbutton.down,
+                );
+                None
+            }
             SDL_EVENT_WINDOW_FOCUS_GAINED | SDL_EVENT_WINDOW_FOCUS_LOST => {
                 e.kind = EV_FOCUS;
                 e.down = (SDL_EventType(ev.r#type) == SDL_EVENT_WINDOW_FOCUS_GAINED).into();
@@ -513,13 +727,54 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
     }
 }
 
+/// The settings menu over the waiting game; the event it leaves behind.
+fn open_menu() -> Option<Event> {
+    use crate::menu::{self, Choice};
+    match menu::open() {
+        Choice::Quit => Some(Event {
+            kind: EV_QUIT,
+            ..Event::default()
+        }),
+        Choice::Keyboard => {
+            let v = video();
+            // SAFETY: our window.
+            unsafe {
+                if !v.window.is_null() {
+                    SDL_StartTextInput(v.window);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 /// The next input event, if any.
 pub fn poll() -> Option<Event> {
     // A press held long enough without a second finger is the game's.
     // SAFETY: no requirements.
     let now = unsafe { SDL_GetTicks() };
-    if INPUT.get().held.is_some_and(|h| now - h.1 >= TOUCH_WAIT_MS) {
-        give_held();
+    let gestures = video().display.touch_gestures;
+    if let Some((press, at)) = INPUT.get().held {
+        if gestures && now - at >= LONG_PRESS_MS {
+            // Still resting: a right click in its place.
+            INPUT.get().held = None;
+            for down in [1, 0] {
+                queue(Event {
+                    button: 2,
+                    down,
+                    ..press
+                });
+            }
+        } else if !gestures && now - at >= TOUCH_WAIT_MS {
+            give_held();
+        }
+    }
+    gamepad_sticks(now);
+    if std::mem::take(&mut INPUT.get().menu_wanted) {
+        if let Some(e) = open_menu() {
+            return Some(e);
+        }
     }
     if let Some(e) = INPUT.get().queued.pop_front() {
         return Some(e);
@@ -543,3 +798,7 @@ pub fn poll() -> Option<Event> {
     }
     None
 }
+
+#[cfg(test)]
+#[path = "input_tests.rs"]
+mod tests;

@@ -4,6 +4,7 @@
 mod code;
 mod games;
 mod library;
+mod menu;
 mod patches;
 mod shell;
 
@@ -13,7 +14,8 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 cultures - the Cultures games, recompiled
 
-usage: cultures add PATH            add a game: a GOG installer, a zip or an installed folder
+usage: cultures                        the start menu
+       cultures add PATH            add a game: a GOG installer, a zip or an installed folder
        cultures list                the games added
        cultures [GAME] [options] [-- GAME_ARGS...]
                                     play; GAME as `list` names it (or its first part)
@@ -86,6 +88,13 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
                 .ok_or_else(|| format!("no game '{name}' added (see `cultures list`)"))?
                 .dir
         }
+        (None, None) if !check => match menu::open()? {
+            Some(start) => {
+                exe = start.exe.or(exe);
+                start.dir
+            }
+            None => return Ok(0),
+        },
         (None, None) => match library::list().as_slice() {
             [only] => only.dir.clone(),
             [] => return Err(format!("no game added yet\n\n{USAGE}")),

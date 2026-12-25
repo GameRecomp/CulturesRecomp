@@ -49,6 +49,55 @@ pub fn message_error(title: &str, message: &str) {
     }
 }
 
+static CHOSEN: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+unsafe extern "C" fn chosen(
+    _: *mut std::ffi::c_void,
+    files: *const *const std::ffi::c_char,
+    _filter: i32,
+) {
+    if let Some(first) = files.as_ref().and_then(|f| path(*f)) {
+        CHOSEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(first);
+    }
+}
+
+/// Ask for a file, or a folder; [`dialog_result`] gives the choice when it is made.
+pub fn open_dialog(folder: bool) {
+    let window = crate::video::video().window;
+    // SAFETY: the callback keeps no pointer of the dialog's.
+    unsafe {
+        if folder {
+            SDL_ShowOpenFolderDialog(
+                Some(chosen),
+                std::ptr::null_mut(),
+                window,
+                std::ptr::null(),
+                false,
+            );
+        } else {
+            SDL_ShowOpenFileDialog(
+                Some(chosen),
+                std::ptr::null_mut(),
+                window,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                false,
+            );
+        }
+    }
+}
+
+pub fn dialog_result() -> Option<PathBuf> {
+    CHOSEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .pop()
+}
+
 /// What the page is asked (in a browser).
 #[cfg(target_os = "emscripten")]
 pub mod web {

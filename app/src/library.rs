@@ -173,3 +173,9 @@ pub fn add(source: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<Entry, S
         })
         .ok_or_else(|| "nothing was added".to_string())
 }
+
+/// Take a game out of the library. The files of a game added from a folder stay.
+pub fn remove(name: &str) -> Result<(), String> {
+    let at = home().join("library").join(name);
+    fs::remove_dir_all(&at).map_err(|e| format!("{}: {e}", at.display()))
+}

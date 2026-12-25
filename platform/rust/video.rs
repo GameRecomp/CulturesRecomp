@@ -85,7 +85,9 @@ impl Video {
         if self.texture.is_null() {
             return true;
         }
-        let filter = if self.display.smooth {
+        let filter = if self.display.smooth && self.display.pixel_art {
+            SDL_SCALEMODE_PIXELART
+        } else if self.display.smooth {
             SDL_SCALEMODE_LINEAR
         } else {
             SDL_SCALEMODE_NEAREST
@@ -312,7 +314,7 @@ pub fn init(title: &str) -> bool {
             );
             v.display.fullscreen = true;
         }
-        if !SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) {
+        if !SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD) {
             eprintln!("SDL_Init: {}", error());
             return false;
         }
@@ -609,6 +611,40 @@ pub fn screenshot(path: &std::path::Path) -> bool {
         }
     }
     std::fs::write(path, b).is_ok()
+}
+
+/// The last frame again, filling the window as the settings say (behind the menu).
+pub(crate) fn render_last() {
+    let v = video();
+    if v.renderer.is_null() || v.texture.is_null() || v.last_size != v.frame {
+        return;
+    }
+    // SAFETY: our texture of the frame's size, and that many pixels.
+    unsafe {
+        SDL_UpdateTexture(
+            v.texture,
+            std::ptr::null(),
+            v.last.as_ptr().cast(),
+            v.frame.0 * 4,
+        );
+        SDL_RenderTexture(v.renderer, v.texture, std::ptr::null(), std::ptr::null());
+    }
+}
+
+/// Draw in the window's own pixels (`false`), or in the frame's again (`true`).
+pub(crate) fn frame_coordinates(on: bool) {
+    let v = video();
+    if v.renderer.is_null() {
+        return;
+    }
+    if on {
+        v.apply_presentation();
+    } else {
+        // SAFETY: our renderer.
+        unsafe {
+            SDL_SetRenderLogicalPresentation(v.renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED)
+        };
+    }
 }
 
 /// Whether an Alt+Enter switches full screen.

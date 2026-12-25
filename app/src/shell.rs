@@ -121,14 +121,17 @@ pub fn run(run: Run) -> Result<i32, String> {
         Some(l) => format!(" {version} ({hash}, {l})"),
         None => format!(" {version} ({hash})"),
     });
+    // The settings are the program's, unless the run has a folder of its own.
+    let settings_dir = run.user_dir.clone().unwrap_or_else(library::home);
     let user_dir = run
         .user_dir
         .or_else(|| rc_platform::host::user_dir("culturesrecomp", game.id))
         .unwrap_or_else(|| PathBuf::from("user"));
     std::fs::create_dir_all(&user_dir).map_err(|e| format!("{}: {e}", user_dir.display()))?;
-    // How the game is shown and what resolution it plays at (settings.ini in the user
-    // directory, created with the defaults).
-    rc_platform::settings::display_load(Some(&user_dir));
+    // How the game is shown and what resolution it plays at.
+    std::fs::create_dir_all(&settings_dir)
+        .map_err(|e| format!("{}: {e}", settings_dir.display()))?;
+    rc_platform::settings::display_load(Some(&settings_dir));
     rc_runtime::log::set_fatal_hook(show_fatal);
     let bytes = |p: &Path| p.as_os_str().as_encoded_bytes().to_vec();
     let config = Box::leak(Box::new(Config {

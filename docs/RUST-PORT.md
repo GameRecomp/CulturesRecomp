@@ -30,12 +30,17 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   program is lifted and compiled on first use and cached. All five games give the reference pictures.
 - [x] Remove the C sources, CMake, the C emitter and the packages; the difftest runs the native back end
   (its harness and 32-bit reference stay C: the only C left, development only)
-- [ ] Start menu in the window: choose among the added games and languages, add a game
-- [ ] Scaling filter choice (what SDL3 offers itself)
-- [ ] In-game settings menu (egui drawn through SDL3 geometry) and `config.json`
-- [ ] Widescreen and native resolution as menu options
-- [ ] Gamepad
-- [ ] Touch gestures and on-screen keyboard
+- [x] Start menu in the window (egui through SDL3 geometry): added games by language, play or editor,
+  add (file dialog or drop) and remove
+- [x] Scaling filter: sharp, pixel art (SDL's), smooth
+- [x] Settings menu over the running game (F12, gamepad Guide or Start+Back, three-finger tap) and
+  `config.json`. `RC_UI_SCRIPT` drives the menus in tests.
+- [x] Widescreen and native resolution in the menu (seen at 1280x720 in Northland; Cultures 1 applies it
+  in the scenario, not yet looked at)
+- [x] Gamepad: left stick pointer, right stick and pad scroll, A/B click (buttons tested with synthetic
+  events; sticks not tried on a device)
+- [x] Touch: long press right click, two-finger scroll, pinch zoom, on-screen keyboard from the menu
+  (tested with synthetic events; not tried on a touch screen)
 - [ ] Targets: Linux/Windows x86-64 and ARM64, macOS, Android, iOS, Switch (open: translated code where no
       program may make code executable)
 - [ ] Web player and converter in Rust
