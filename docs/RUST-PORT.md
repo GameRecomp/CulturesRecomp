@@ -56,7 +56,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   adding, playing the start of Cultures 1 and Northland, the settings menu. Not tried: the Saga zip,
   saving across visits, sound, touch.
 - [x] CI, Pages, releases, changelog, version 1.0: `ci.yml`, `release.yml`, `pages.yml`, `CHANGELOG.md`.
-  **The workflows have never run on GitHub** (nothing is pushed). Run in containers by hand: the Linux steps of
+  First run on GitHub (2026-12-25, the merge into `main`): audit and Linux pass; Windows failed in one path
+  test (fixed, not yet run again); Android failed, cause not yet seen; macOS got no runner. Run in containers by hand: the Linux steps of
   `ci.yml` on Ubuntu 24.04 (all pass), the Linux x86-64 release build on 22.04, the build of `pages.yml`.
 - [x] Docs: README, DEVELOPMENT, ARCHITECTURE, WORKFLOWS, CONTRIBUTING, CLAUDE.md, ORIGINAL-BUGS
 
