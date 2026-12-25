@@ -759,7 +759,12 @@ pub fn lift_functions(inst: &Instance) -> (Vec<rc_ir::Function>, std::collection
     let funcs = map
         .functions
         .iter()
-        .map(|f| rc_x86::lift_function(&image, &map, f))
+        .map(|f| {
+            let mut f = rc_x86::lift_function(&image, &map, f);
+            // As the programs are built.
+            rc_x86::fuse_compares(&image, &mut f);
+            f
+        })
         .collect();
     (funcs, entries)
 }

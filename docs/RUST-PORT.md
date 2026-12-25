@@ -68,3 +68,17 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   their cycle in a debug build, under emulation or on a busy machine. On the virtual clock sound is now counted
   as played by virtual time; a release and a debug build run side by side give identical pictures.
 - Wine in a container needs a UTF-8 locale (`LANG=C.UTF-8`), else the Saga's `08_Österreich.c2m` is not found.
+
+## Speed (2026-12-25)
+
+A Northland mission, 9000 frames on the virtual clock (x86-64 Linux): 135 s of processor time before, 38 s
+now (about 4 ms a frame). Measured with `RC_PROFILE` and `tools/profile-report`.
+
+- MMX was a call into the runtime for each instruction: 60 % of the time. Now vector instructions (2.8 times as
+  fast overall).
+- `rep movs`/`rep stos` (the game's `memcpy`) copy blocks in the runtime.
+- A conditional jump right after its `cmp`, `test` or arithmetic compares the values itself (9 %).
+- Left: about 85 % is in the translated game code, chiefly two software alpha-blending loops. The arithmetic
+  translates almost one to one; what is not optimal there is register pressure (nearly half the instructions
+  touch the stack, the guest memory's base address among them). Flags stored at returns and calls make little
+  difference.

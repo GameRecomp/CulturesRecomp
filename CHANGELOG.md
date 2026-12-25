@@ -14,6 +14,8 @@ your own copy. Nothing of the games is included or downloaded.
   scaling filter, frame limit, mouse pointer, gamepad, touch gestures.
 - Gamepad and touch control.
 - Written in Rust on SDL3. No C compiler is needed to play.
+- Missions need less than a third of the processor time of the first translation: MMX as vector instructions,
+  block copies in one go, jumps on the compared values.
 
 ### Shown to work, and not yet
 

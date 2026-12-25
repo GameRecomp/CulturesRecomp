@@ -257,6 +257,7 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
     for (l, k) in &dlls {
         let mut lifted = lift_map(l);
         apply_patches(&mut lifted.functions, &k.binary.patch)?;
+        fuse(l, &mut lifted.functions);
         dll_functions.extend(lifted.functions);
         modules.push(match k.binary.base {
             Some(b) => format!("{}@{b:x}", k.binary.name),
@@ -267,6 +268,7 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
     for (l, k) in exes {
         let mut lifted = lift_map(l);
         apply_patches(&mut lifted.functions, &k.binary.patch)?;
+        fuse(l, &mut lifted.functions);
         let mut functions = lifted.functions;
         functions.extend(dll_functions.iter().cloned());
         functions.sort_by_key(|f| f.addr);
@@ -278,6 +280,12 @@ pub fn programs(loaded: &[Loaded]) -> Result<Vec<Program>, Error> {
         });
     }
     Ok(out)
+}
+
+fn fuse(l: &Loaded, functions: &mut [rc_ir::Function]) {
+    for f in functions {
+        rc_x86::fuse_compares(&l.image, f);
+    }
 }
 
 /// The game and variant of an install, by the hash of an executable (the main one first; DLLs
