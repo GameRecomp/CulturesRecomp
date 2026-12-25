@@ -46,7 +46,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - Windows x86-64 (llvm-mingw build, run under Wine): pixel-identical. The release builds with MSVC: not run.
   - Linux ARM64 (cross-built, run under qemu): pixel-identical, but for 8th Wonder's and the Saga's animated menus,
     which come out a cycle apart, exactly as in a slow x86-64 debug build.
-  - Windows ARM64, macOS: the code type-checks (`--features rc-platform/no-link`); built by CI only, never run.
+  - Windows ARM64: builds and links (llvm-mingw); never run.
+  - macOS: the code type-checks (`--features rc-platform/no-link`); never built (no Apple SDK here) or run.
   - Android: `SDL_main`, adding from the file dialog and `tools/build-android` are written; the code
     type-checks. **Never built or run**: no Android SDK here (installing it means accepting Google's licences).
   - iOS and Switch: left out. iOS allows no executable memory for code translated on the device; it would need
@@ -56,14 +57,14 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   adding, playing the start of Cultures 1 and Northland, the settings menu. Not tried: the Saga zip,
   saving across visits, sound, touch.
 - [x] CI, Pages, releases, changelog, version 1.0: `ci.yml`, `release.yml`, `pages.yml`, `CHANGELOG.md`.
-  **The workflows have never run** (nothing is pushed).
+  **The workflows have never run on GitHub** (nothing is pushed). Run in containers by hand: the Linux steps of
+  `ci.yml` on Ubuntu 24.04 (all pass), the Linux x86-64 release build on 22.04, the build of `pages.yml`.
 - [x] Docs: README, DEVELOPMENT, ARCHITECTURE, WORKFLOWS, CONTRIBUTING, CLAUDE.md, ORIGINAL-BUGS
 
 ## Observations
 
-- The reference pictures are not perfectly repeatable where sound is involved: one run in several differed at the
-  Saga's frame 1200 and matched when repeated. Suspected (not shown): DirectSound's play position follows the
-  host's real audio queue, on the virtual clock too.
-- The same way a slow run (a debug build, emulation, a busy machine) shows the animated menus of 8th Wonder and the
-  Saga at another point of their cycle: the pictures are those of the baseline, at other frame numbers.
+- Scripted runs once depended on the machine's speed: DirectSound's and the music player's play position
+  followed the host's audio queue, so the animated menus of 8th Wonder and the Saga came out at another point of
+  their cycle in a debug build, under emulation or on a busy machine. On the virtual clock sound is now counted
+  as played by virtual time; a release and a debug build run side by side give identical pictures.
 - Wine in a container needs a UTF-8 locale (`LANG=C.UTF-8`), else the Saga's `08_Österreich.c2m` is not found.

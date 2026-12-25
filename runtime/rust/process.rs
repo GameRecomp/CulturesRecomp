@@ -167,6 +167,7 @@ pub fn alloc_str(s: &[u8]) -> u32 {
 
 /// Leave the process (`ExitProcess`).
 pub fn exit(code: u32) -> ! {
+    crate::profile::finish();
     // SAFETY: flushing every C stream has no requirements.
     #[cfg(all(unix, not(target_family = "wasm")))]
     unsafe {
@@ -344,6 +345,7 @@ pub unsafe fn run(cfg: &'static Config) -> i32 {
         fatal("cannot reserve the guest address space");
     }
     fault::install();
+    crate::profile::start();
     if vm::alloc(PROC_DATA, PROC_DATA_SIZE, true) != PROC_DATA {
         fatal("cannot set up the process data area");
     }

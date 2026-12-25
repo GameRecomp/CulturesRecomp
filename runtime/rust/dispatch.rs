@@ -112,6 +112,15 @@ fn in_tables(r: &Registry, addr: u32) -> Option<GuestFn> {
     })
 }
 
+/// Every lifted function: its guest address and host code.
+pub fn lifted_functions() -> Vec<(u32, GuestFn)> {
+    let r = read();
+    r.tables
+        .iter()
+        .flat_map(|t| t.iter().map(|e| (e.addr, e.f)))
+        .collect()
+}
+
 /// The lifted function at `addr`, not its wrapper.
 pub fn lookup_lifted(addr: u32) -> Option<GuestFn> {
     in_tables(&read(), addr)

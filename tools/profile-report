@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Name the samples of RC_PROFILE (runtime/rust/profile.rs).
+
+    tools/profile-report FILE [LINES]
+"""
+import bisect, collections, subprocess, sys
+
+samples, functions, maps, bases = [], [], [], {}
+for line in open(sys.argv[1]):
+    kind, rest = line[0], line[2:].split()
+    if kind == "S":
+        samples.append(int(rest[0], 16))
+    elif kind == "F":
+        functions.append((int(rest[0], 16), rest[1]))
+    elif kind == "M":
+        start, end = (int(v, 16) for v in rest[0].split("-"))
+        path = rest[5] if len(rest) > 5 else ""
+        # A file's first mapping is its load address: symbols are relative to it.
+        if int(rest[2], 16) == 0:
+            bases.setdefault(path, start)
+        if "x" in rest[1]:
+            maps.append((start, end, path))
+functions.sort()
+maps.sort()
+starts = [f[0] for f in functions]
+tables = {}
+
+
+def symbols(path):
+    """Sorted (address in the file, name) of a binary or library."""
+    if path not in tables:
+        found = []
+        for flags in (["-C"], ["-C", "-D"]):
+            out = subprocess.run(["nm", "-n", *flags, "--defined-only", path], capture_output=True, text=True).stdout
+            found = [(int(p[0], 16), p[2]) for p in (l.split(" ", 2) for l in out.splitlines()) if len(p) == 3 and p[1] in "tTwW"]
+            if found:
+                break
+        tables[path] = ([a for a, _ in found], [n for _, n in found])
+    return tables[path]
+
+
+def name(ip):
+    m = bisect.bisect_right([x[0] for x in maps], ip) - 1
+    if m < 0 or ip >= maps[m][1]:
+        return "?", "?"
+    _, _, path = maps[m]
+    if not path.startswith("/"):
+        i = bisect.bisect_right(starts, ip) - 1
+        if i >= 0 and ip - starts[i] < 1 << 20:
+            return "game", "sub_" + functions[i][1]
+        return path or "anonymous", path or "anonymous"
+    addresses, names = symbols(path)
+    i = bisect.bisect_right(addresses, ip - bases.get(path, 0)) - 1
+    short = path.rsplit("/", 1)[-1]
+    return short, (names[i] if i >= 0 else short)
+
+
+by_module, by_name = collections.Counter(), collections.Counter()
+for ip, n in collections.Counter(samples).items():
+    module, symbol = name(ip)
+    by_module[module] += n
+    by_name[(module, symbol)] += n
+total = len(samples)
+print(f"{total} samples ({total / 1000:.1f} s of processor time)")
+for module, n in by_module.most_common(8):
+    print(f"{100 * n / total:5.1f}%  {module}")
+print()
+for (module, symbol), n in by_name.most_common(int(sys.argv[2]) if len(sys.argv) > 2 else 30):
+    print(f"{100 * n / total:5.1f}%  {module:20.20} {symbol[:120]}")

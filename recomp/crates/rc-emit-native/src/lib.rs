@@ -71,9 +71,6 @@ mod helper {
     pub const FSTSW: i32 = 5;
     /// `void (rc_cpu *c, uint32_t addr)`: a patch point, on the state in `c`.
     pub const POINT: i32 = 6;
-    /// `uint64_t (rc_cpu *c, uint32_t op, uint64_t a, uint64_t b)`: one MMX operation
-    /// (`op`: the `rc_ir::MmxOp` in declaration order, as rc/mmx.h's RC_MMX_OPS lists them).
-    pub const MMX: i32 = 7;
 }
 
 /// What a trap reports (the `kind` argument of the trap helper).
@@ -509,31 +506,153 @@ impl<'a, 'b> Emitter<'a, 'b> {
         self.b.inst_results(call).first().copied()
     }
 
-    /// One MMX operation through the runtime's helper (it touches no state in `c`).
-    fn mmx(&mut self, op: rc_ir::MmxOp, a: Value, b: Value) -> Value {
-        let sig = match self.helper_sigs.get(&helper::MMX) {
-            Some(&s) => s,
-            None => {
-                let mut sig = Signature::new(self.cc);
-                sig.params.push(AbiParam::new(self.ptr));
-                sig.params.push(AbiParam::new(types::I32));
-                sig.params.push(AbiParam::new(types::I64));
-                sig.params.push(AbiParam::new(types::I64));
-                sig.returns.push(AbiParam::new(types::I64));
-                let s = self.b.import_signature(sig);
-                self.helper_sigs.insert(helper::MMX, s);
-                s
+    /// The 64 bits of an MMX value as the low half of a vector of `t`'s lanes.
+    fn vector(&mut self, v: Value, t: ir::Type) -> Value {
+        let wide = self.b.ins().scalar_to_vector(types::I64X2, v);
+        self.cast(wide, t)
+    }
+
+    fn cast(&mut self, v: Value, t: ir::Type) -> Value {
+        if self.b.func.dfg.value_type(v) == t {
+            return v;
+        }
+        let little = MemFlagsData::new().with_endianness(ir::Endianness::Little);
+        self.b.ins().bitcast(t, little, v)
+    }
+
+    /// The low 64 bits of a vector.
+    fn low(&mut self, v: Value) -> Value {
+        let v = self.cast(v, types::I64X2);
+        self.b.ins().extractlane(v, 0)
+    }
+
+    /// Interleave the elements (`bytes` wide) of the low or high halves of `a` and `b`.
+    fn unpack(&mut self, a: Value, b: Value, bytes: u8, high: bool) -> Value {
+        // The interleaving of two whole registers' low halves (x86's punpckl): the low halves
+        // of the values come out as its low 64 bits, the high halves as its high ones.
+        let mut mask = Vec::with_capacity(16);
+        for element in 0..8 / bytes {
+            for source in [0, 16] {
+                mask.extend((0..bytes).map(|k| source + element * bytes + k));
             }
+        }
+        let mask = self
+            .b
+            .func
+            .dfg
+            .immediates
+            .push(ir::ConstantData::from(mask.as_slice()));
+        let a = self.vector(a, types::I8X16);
+        let b = self.vector(b, types::I8X16);
+        let r = self.b.ins().shuffle(a, b, mask);
+        let r = self.cast(r, types::I64X2);
+        self.b.ins().extractlane(r, u8::from(high))
+    }
+
+    /// A logical shift of the lanes of `a` by the count `b`: zero from the lane's width on.
+    fn shift(&mut self, a: Value, count: Value, t: ir::Type, left: bool) -> Value {
+        let bits = i64::from(t.lane_bits());
+        let amount = self.b.ins().ireduce(types::I32, count);
+        let v = if t.is_vector() { self.vector(a, t) } else { a };
+        let r = if left {
+            self.b.ins().ishl(v, amount)
+        } else {
+            self.b.ins().ushr(v, amount)
         };
-        let fp = self.b.ins().load(
-            self.ptr,
-            MemFlagsData::trusted().with_readonly(),
-            self.helpers,
-            helper::MMX * self.ptr.bytes() as i32,
-        );
-        let code = self.c32(op as u32);
-        let call = self.b.ins().call_indirect(sig, fp, &[self.c, code, a, b]);
-        self.b.inst_results(call)[0]
+        let r = if t.is_vector() { self.low(r) } else { r };
+        let limit = self.b.ins().iconst(types::I64, bits);
+        let over = self
+            .b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, count, limit);
+        let zero = self.b.ins().iconst(types::I64, 0);
+        self.b.ins().select(over, zero, r)
+    }
+
+    /// An arithmetic shift: a count at or past the width fills the lanes with their sign.
+    fn shift_signed(&mut self, a: Value, count: Value, t: ir::Type) -> Value {
+        let most = self
+            .b
+            .ins()
+            .iconst(types::I64, i64::from(t.lane_bits()) - 1);
+        let count = self.b.ins().umin(count, most);
+        let amount = self.b.ins().ireduce(types::I32, count);
+        let v = self.vector(a, t);
+        let r = self.b.ins().sshr(v, amount);
+        self.low(r)
+    }
+
+    /// One MMX operation, as vector instructions on the low halves of 128-bit registers.
+    fn mmx(&mut self, op: rc_ir::MmxOp, a: Value, b: Value) -> Value {
+        use rc_ir::MmxOp as M;
+        use types::{I8X16 as B, I16X8 as W, I32X4 as D, I64 as Q};
+        match op {
+            M::Punpcklbw => return self.unpack(a, b, 1, false),
+            M::Punpcklwd => return self.unpack(a, b, 2, false),
+            M::Punpckldq => return self.unpack(a, b, 4, false),
+            M::Punpckhbw => return self.unpack(a, b, 1, true),
+            M::Punpckhwd => return self.unpack(a, b, 2, true),
+            M::Punpckhdq => return self.unpack(a, b, 4, true),
+            M::Psllw => return self.shift(a, b, W, true),
+            M::Pslld => return self.shift(a, b, D, true),
+            M::Psllq => return self.shift(a, b, Q, true),
+            M::Psrlw => return self.shift(a, b, W, false),
+            M::Psrld => return self.shift(a, b, D, false),
+            M::Psrlq => return self.shift(a, b, Q, false),
+            M::Psraw => return self.shift_signed(a, b, W),
+            M::Psrad => return self.shift_signed(a, b, D),
+            M::Packsswb | M::Packssdw | M::Packuswb => {
+                // Both values in one vector: its narrowed lanes are `a`'s, then `b`'s.
+                let both = self.b.ins().scalar_to_vector(types::I64X2, a);
+                let both = self.b.ins().insertlane(both, b, 1);
+                let from = if op == M::Packssdw { D } else { W };
+                let v = self.cast(both, from);
+                let r = if op == M::Packuswb {
+                    self.b.ins().unarrow(v, v)
+                } else {
+                    self.b.ins().snarrow(v, v)
+                };
+                return self.low(r);
+            }
+            _ => {}
+        }
+        let lanes = match op {
+            M::Paddb
+            | M::Paddsb
+            | M::Paddusb
+            | M::Psubb
+            | M::Psubsb
+            | M::Psubusb
+            | M::Pcmpeqb
+            | M::Pcmpgtb => B,
+            M::Paddd | M::Psubd | M::Pcmpeqd | M::Pcmpgtd => D,
+            _ => W,
+        };
+        let x = self.vector(a, lanes);
+        let y = self.vector(b, lanes);
+        let r = match op {
+            M::Paddb | M::Paddw | M::Paddd => self.b.ins().iadd(x, y),
+            M::Paddsb | M::Paddsw => self.b.ins().sadd_sat(x, y),
+            M::Paddusb | M::Paddusw => self.b.ins().uadd_sat(x, y),
+            M::Psubb | M::Psubw | M::Psubd => self.b.ins().isub(x, y),
+            M::Psubsb | M::Psubsw => self.b.ins().ssub_sat(x, y),
+            M::Psubusb | M::Psubusw => self.b.ins().usub_sat(x, y),
+            M::Pmullw => self.b.ins().imul(x, y),
+            M::Pmulhw | M::Pmaddwd => {
+                let x = self.b.ins().swiden_low(x);
+                let y = self.b.ins().swiden_low(y);
+                let p = self.b.ins().imul(x, y);
+                if op == M::Pmaddwd {
+                    self.b.ins().iadd_pairwise(p, p)
+                } else {
+                    let high = self.b.ins().sshr_imm_u(p, 16);
+                    self.b.ins().snarrow(high, high)
+                }
+            }
+            M::Pcmpeqb | M::Pcmpeqw | M::Pcmpeqd => self.b.ins().icmp(IntCC::Equal, x, y),
+            _ => self.b.ins().icmp(IntCC::SignedGreaterThan, x, y),
+        };
+        self.low(r)
     }
 
     fn c32(&mut self, v: u32) -> Value {

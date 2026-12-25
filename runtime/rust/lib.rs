@@ -16,6 +16,7 @@ pub mod mem;
 pub mod mmx;
 pub mod native;
 pub mod process;
+pub mod profile;
 pub mod resource;
 pub mod thread;
 pub mod vm;
