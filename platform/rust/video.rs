@@ -587,11 +587,27 @@ pub fn present(pixels: &[u32], width: i32, height: i32, pitch: i32) {
     }
     let v = video();
     // Keep a copy of the frame.
-    v.last_size = (width, height);
     v.last.clear();
     for row in pixels.chunks(p).take(h) {
         v.last.extend_from_slice(&row[..w]);
     }
+    show_kept(width, height);
+}
+
+/// As [`present`] for a whole frame without gaps between its rows, but `frame` is kept itself
+/// and the previous one handed back in its place: no copy.
+pub fn present_swap(frame: &mut Vec<u32>, width: i32, height: i32) {
+    if width <= 0 || height <= 0 || frame.len() != width as usize * height as usize {
+        return;
+    }
+    std::mem::swap(&mut video().last, frame);
+    show_kept(width, height);
+}
+
+/// The kept frame, of this size, onto the window.
+fn show_kept(width: i32, height: i32) {
+    let v = video();
+    v.last_size = (width, height);
     if v.renderer.is_null() || (width, height) != v.frame {
         return;
     }
@@ -600,8 +616,8 @@ pub fn present(pixels: &[u32], width: i32, height: i32, pitch: i32) {
         SDL_UpdateTexture(
             v.texture,
             std::ptr::null(),
-            pixels.as_ptr().cast(),
-            pitch * 4,
+            v.last.as_ptr().cast(),
+            width * 4,
         );
         SDL_SetRenderDrawColor(v.renderer, 0, 0, 0, 255);
         SDL_RenderClear(v.renderer);

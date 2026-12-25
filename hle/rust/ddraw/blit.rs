@@ -77,6 +77,22 @@ fn channel(v: u32, mask: u32) -> i32 {
     (u64::from((v & mask) >> shift) * 255 / max) as i32
 }
 
+/// Five bits as eight, the top bits repeated below.
+fn five(c: u32) -> u32 {
+    c << 3 | c >> 2
+}
+
+/// A 5-6-5 pixel as 0x00RRGGBB.
+fn from_565(v: u32) -> u32 {
+    let g = (v >> 5) & 63;
+    five((v >> 11) & 31) << 16 | (g << 2 | g >> 4) << 8 | five(v & 31)
+}
+
+/// A 5-5-5 pixel as 0x00RRGGBB.
+fn from_555(v: u32) -> u32 {
+    five((v >> 10) & 31) << 16 | five((v >> 5) & 31) << 8 | five(v & 31)
+}
+
 impl Surface {
     pub fn new(w: u32, h: u32, bpp: u32, caps: u32) -> Option<Surface> {
         let pitch = w.checked_mul(bpp / 8)?.checked_add(3)? & !3;
@@ -130,16 +146,8 @@ impl Surface {
     fn rgb(&self, palette: Option<&[u32; 256]>, v: u32) -> u32 {
         match self.bpp {
             8 => palette.map_or((v & 0xff) * 0x01_0101, |p| p[(v & 0xff) as usize]),
-            16 => {
-                let five = |c: u32| c << 3 | c >> 2;
-                let (r, g, b) = if self.masks[1] == 0x07e0 {
-                    let g = (v >> 5) & 63;
-                    (five((v >> 11) & 31), g << 2 | g >> 4, five(v & 31))
-                } else {
-                    (five((v >> 10) & 31), five((v >> 5) & 31), five(v & 31))
-                };
-                r << 16 | g << 8 | b
-            }
+            16 if self.masks[1] == 0x07e0 => from_565(v),
+            16 => from_555(v),
             _ => v & 0xff_ffff,
         }
     }
@@ -147,24 +155,21 @@ impl Surface {
     /// The whole surface as `w * h` pixels of 0x00RRGGBB.
     pub fn convert(&self, palette: Option<&[u32; 256]>, out: &mut [u32]) {
         let width = self.w as usize;
-        // 16-bit pixels by a table made for the surface's format.
-        static TABLE: std::sync::Mutex<(u32, Vec<u32>)> = std::sync::Mutex::new((0, Vec::new()));
-        let mut table = TABLE
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.bpp == 16 && (table.0 != self.masks[1] || table.1.is_empty()) {
-            *table = (
-                self.masks[1],
-                (0..0x10000).map(|v| self.rgb(None, v)).collect(),
-            );
-        }
+        let green_has_six = self.masks[1] == 0x07e0;
         for (y, row) in out.chunks_exact_mut(width).enumerate() {
             let start = self.pixels + y as u32 * self.pitch;
             match (self.bpp, palette) {
+                // As `rgb`, in a form the compiler turns into vector instructions.
                 (16, _) => {
                     let source = bytes(start, 2 * width).as_chunks::<2>().0;
-                    for (o, p) in row.iter_mut().zip(source) {
-                        *o = table.1[usize::from(u16::from_le_bytes(*p))];
+                    if green_has_six {
+                        for (o, p) in row.iter_mut().zip(source) {
+                            *o = from_565(u32::from(u16::from_le_bytes(*p)));
+                        }
+                    } else {
+                        for (o, p) in row.iter_mut().zip(source) {
+                            *o = from_555(u32::from(u16::from_le_bytes(*p)));
+                        }
                     }
                 }
                 (8, Some(palette)) => {

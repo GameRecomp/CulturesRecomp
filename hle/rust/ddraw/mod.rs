@@ -421,8 +421,8 @@ impl Display {
             .extend_from_slice(bytes(s.pixels, s.bytes()));
         self.shown.size = (s.w, s.h, s.bpp);
         self.shown.palette = palette;
-        // SAFETY: a frame of the size given.
-        unsafe { host::present(frame.as_ptr(), s.w as i32, s.h as i32, s.w as i32) };
+        // The platform keeps this buffer and gives the previous frame's back.
+        rc_platform::present_swap(&mut frame, s.w as i32, s.h as i32);
         self.frame = frame;
         self.shown.at = now;
     }
