@@ -15,7 +15,9 @@ your own copy. Nothing of the games is included or downloaded.
   sides; movies are shown without the black bars built into them.
 - A "Recomp Options" button in the game's own menu (the options window; in Cultures 1 a mission's main menu) opens
   the settings. The settings can show the frames per second.
-- The web page also offers the program for each system to download.
+- The web page offers each added game as a download, ready to play: the program with the game's files and its
+  code translated in the browser, as a zip (Windows), an AppImage (Linux) or an APK (Android). It also offers the
+  program alone for each system.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,

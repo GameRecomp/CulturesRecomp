@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! A download of the program with a game in it: the program as CI built it for a system (the
 //! template, without any game), and beside it the game as the program looks for one prepared
-//! with it (`library/<name>/game/` and `code/`).
+//! with it (`library/<name>/game/` and `code/`). In an Android package that is below `assets/`,
+//! with `assets/files.txt` listing it (a line per file, its size and path; folders end in `/`),
+//! which the app copies out on its first start.
 
 use std::io::{self, Seek, Write};
 
 use crate::Error;
+use crate::apk::{self, ApkKey, Chunked};
 use crate::appimage::{self, AppImageWriter};
 use crate::zip::{ZipWriter, read_stored};
 
@@ -16,10 +19,13 @@ enum Kind<W: Write + Seek> {
     /// The program's folder in the zip, ending in `/` ("" for its root).
     Zip(ZipWriter<W>, String),
     AppImage(AppImageWriter<W>),
+    /// With the list of what was added.
+    Apk(ZipWriter<Chunked<W>>, String),
 }
 
 /// A download being written from a template: the template's files, then what is added beside
-/// the program. A template is a zip or an AppImage.
+/// the program. A template is a zip, an AppImage or an APK (signed anew, with the key of this
+/// converter).
 pub struct Package<W: Write + Seek> {
     kind: Kind<W>,
 }
@@ -45,6 +51,22 @@ impl<W: Write + Seek> Package<W> {
             });
         }
         let entries = read_stored(template)?;
+        if entries.iter().any(|e| e.name == "AndroidManifest.xml") {
+            let mut zip = ZipWriter::new(Chunked::new(out));
+            for e in entries.iter().filter(|e| !e.is_dir) {
+                // The old signature's files go; native libraries page-aligned, the rest to 4
+                // bytes, as zipalign does.
+                if e.name.starts_with("META-INF/") {
+                    continue;
+                }
+                let align = if e.name.ends_with(".so") { 4096 } else { 4 };
+                zip.file_aligned(&e.name, e.mode, &e.data, align)
+                    .map_err(io_error)?;
+            }
+            return Ok(Package {
+                kind: Kind::Apk(zip, String::new()),
+            });
+        }
         let folder = entries
             .iter()
             .filter(|e| !e.is_dir)
@@ -71,11 +93,20 @@ impl<W: Write + Seek> Package<W> {
         })
     }
 
+    /// Whether the template is an Android package, which runs on two kinds of processor.
+    pub fn is_apk(&self) -> bool {
+        matches!(self.kind, Kind::Apk(..))
+    }
+
     /// An empty folder beside the program.
     pub fn dir(&mut self, path: &str) -> Result<(), Error> {
         match &mut self.kind {
             Kind::Zip(zip, folder) => zip.dir(&format!("{folder}{path}")),
             Kind::AppImage(image) => image.dir(path),
+            Kind::Apk(_, list) => {
+                list.push_str(&format!("0 {path}/\n"));
+                Ok(())
+            }
         }
         .map_err(io_error)
     }
@@ -85,6 +116,10 @@ impl<W: Write + Seek> Package<W> {
         match &mut self.kind {
             Kind::Zip(zip, folder) => zip.file(&format!("{folder}{path}"), 0o644, data),
             Kind::AppImage(image) => image.file(path, 0o644, data),
+            Kind::Apk(zip, list) => {
+                list.push_str(&format!("{} {path}\n", data.len()));
+                zip.file_aligned(&format!("assets/{path}"), 0o644, data, 4)
+            }
         }
         .map_err(io_error)
     }
@@ -93,6 +128,9 @@ impl<W: Write + Seek> Package<W> {
         match self.kind {
             Kind::Zip(zip, _) => zip.finish(),
             Kind::AppImage(image) => image.finish(),
+            Kind::Apk(mut zip, list) => zip
+                .file_aligned("assets/files.txt", 0o644, list.as_bytes(), 4)
+                .and_then(|()| apk::finish(zip, &ApkKey::builtin())),
         }
         .map_err(io_error)
     }
@@ -127,6 +165,40 @@ mod tests {
                 "cultures-windows/library/northland-gog-en/game/empty/",
                 "cultures-windows/code/x.bin",
             ]
+        );
+    }
+
+    #[test]
+    fn an_apk_gets_the_game_as_assets_and_a_signature() {
+        let mut template = ZipWriter::new(Vec::new());
+        template
+            .file("AndroidManifest.xml", 0o644, b"manifest")
+            .unwrap();
+        template.file("META-INF/OLD.RSA", 0o644, b"old").unwrap();
+        template
+            .file("lib/arm64-v8a/libmain.so", 0o755, b"program")
+            .unwrap();
+        let template = template.finish().unwrap();
+        let mut p = Package::new(&template, std::io::Cursor::new(Vec::new())).unwrap();
+        assert!(p.is_apk());
+        p.dir("library/a/game/empty").unwrap();
+        p.file("code/x.bin", b"code").unwrap();
+        let apk = p.finish().unwrap().into_inner();
+        crate::apk::verify(&mut std::io::Cursor::new(&apk)).unwrap();
+        let entries = read_stored(&apk).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "AndroidManifest.xml",
+                "lib/arm64-v8a/libmain.so",
+                "assets/code/x.bin",
+                "assets/files.txt",
+            ]
+        );
+        assert_eq!(
+            &entries[3].data[..],
+            b"0 library/a/game/empty/\n4 code/x.bin\n"
         );
     }
 }

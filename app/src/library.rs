@@ -33,8 +33,70 @@ pub fn code_cache() -> PathBuf {
     home().join("code")
 }
 
-/// Where games prepared with the program lie: `$CULTURES_BUNDLE`, else the program's folder.
+/// Copy what a package brought (listed in `list`: a line per file, its size and path; folders
+/// end in `/`) below `to`, with `copy`; nothing where that list was copied before.
+#[cfg(any(target_os = "android", test))]
+fn unpack(
+    list: &str,
+    to: &Path,
+    copy: &mut dyn FnMut(&str, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let done = to.join("files.txt");
+    if fs::read_to_string(&done).is_ok_and(|d| d == list) {
+        return Ok(());
+    }
+    // Another game, or a copy that was cut short.
+    let _ = fs::remove_dir_all(to);
+    for line in list.lines() {
+        let Some((size, path)) = line.split_once(' ') else {
+            continue;
+        };
+        if path.split('/').any(|p| p == ".." || p.contains('\\')) || path.starts_with('/') {
+            return Err(std::io::Error::other(format!(
+                "{path}: not below the package"
+            )));
+        }
+        let at = to.join(path);
+        if path.ends_with('/') {
+            fs::create_dir_all(&at)?;
+            continue;
+        }
+        if let Some(folder) = at.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        copy(path, &at)?;
+        if size.parse() != Ok(fs::metadata(&at)?.len()) {
+            return Err(std::io::Error::other(format!("{path}: cut short")));
+        }
+    }
+    fs::write(done, list)
+}
+
+/// On Android, the game that came in the package is copied out of it before the first start.
+#[cfg(target_os = "android")]
+pub fn unpack_package() {
+    let Some(to) = bundle() else {
+        return;
+    };
+    let temp = to.with_extension("list");
+    let _ = fs::create_dir_all(home());
+    let listed =
+        rc_platform::host::copy_asset("files.txt", &temp).and_then(|()| fs::read_to_string(&temp));
+    let _ = fs::remove_file(&temp);
+    // A package without a game has no list.
+    if let Ok(list) = listed {
+        if let Err(e) = unpack(&list, &to, &mut rc_platform::host::copy_asset) {
+            eprintln!("cultures: the game in the package: {e}");
+        }
+    }
+}
+
+/// Where games prepared with the program lie: `$CULTURES_BUNDLE`, else the program's folder
+/// (on Android, where the package's was copied to).
 pub fn bundle() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    return Some(home().join("bundle"));
+    #[cfg(not(target_os = "android"))]
     std::env::var_os("CULTURES_BUNDLE")
         .map(PathBuf::from)
         .or_else(|| Some(std::env::current_exe().ok()?.parent()?.to_path_buf()))
@@ -348,6 +410,24 @@ mod tests {
         let kept = fs::read_to_string(base.join("library/a-gog-de/game/big")).unwrap();
         assert_eq!(kept, "contents");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_package_is_unpacked_once() {
+        let to = std::env::temp_dir().join(format!("cultures-unpack-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&to);
+        let list = "0 library/a/game/empty/\n4 code/x.bin\n";
+        let mut copies = 0;
+        let mut copy = |_: &str, at: &Path| {
+            copies += 1;
+            fs::write(at, "code")
+        };
+        unpack(list, &to, &mut copy).unwrap();
+        unpack(list, &to, &mut copy).unwrap();
+        assert_eq!(copies, 1);
+        assert!(to.join("library/a/game/empty").is_dir());
+        assert!(unpack("4 ../out\n", &to, &mut |_, _| Ok(())).is_err());
+        let _ = fs::remove_dir_all(&to);
     }
 
     #[test]

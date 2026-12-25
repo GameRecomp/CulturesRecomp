@@ -135,6 +135,12 @@ libraries.
 
 ## Web page
 
+A game added in the browser can be downloaded from its card as a program with the game in it: the page takes
+the system's program from the site (`downloads/`), translates the game's code for it, and writes the game from
+the browser's storage beside it (`rc_convert::package`; `library/` and `code/`, on Android below `assets/`).
+The code is named by the program's version and revision, so both must be built from the same clean checkout.
+The Linux program is an AppImage (`tools/build-appimage`), the APK is signed again with a fixed key.
+
 A push to `main` runs `pages.yml`: the program for every system, then the page with the browser version and those
 downloads. A system that failed, or is `false` in `platforms.json`, is greyed out there; the page is published all
 the same. "Re-run failed jobs" on the run builds what is missing and publishes the page (for a tag also the release)

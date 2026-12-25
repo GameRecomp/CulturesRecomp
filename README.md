@@ -42,6 +42,9 @@ The German *Cultures Gold* CD (with the add-on *Die Rache des Regengottes*) can 
    it onto the window).
 4. Press **Play**. The first start translates the game's code and takes a few seconds; later starts do not.
 
+The web page can also hand you a game as a download that needs no browser: Windows (zip), Linux (AppImage) or
+Android (APK), with your game and its translated code inside.
+
 A game added in several languages offers each on its card; your system's language is preselected, else English,
 and your choice is remembered. Files the installs have in common are stored once.
 

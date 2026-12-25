@@ -59,7 +59,10 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   First run on GitHub (2026-12-25, the merge into `main`): audit and Linux pass; Windows failed in one path
   test (fixed, not yet run again); Android failed after compiling (SDL's Java sources were not found,
   fixed, the steps after it have never run); macOS got no runner. The workflows were
-  then changed (`programs.yml`, downloads on the web page); that has not run yet. Run in containers by hand: the Linux steps of
+  then changed (`programs.yml`, downloads on the web page).
+- [x] Downloads with the game from the web page (2026-12-25). Windows: packed in headless Firefox, started under
+      Wine without translating anything. Linux: the AppImage runtime unpacks it, the program starts the same way
+      (not mounted through FUSE on a desktop). Android: the package is written and signed; never installed. Run in containers by hand: the Linux steps of
   `ci.yml` on Ubuntu 24.04 (all pass), the Linux x86-64 release build on 22.04, the build of `pages.yml`.
 - [x] Docs: README, DEVELOPMENT, ARCHITECTURE, WORKFLOWS, CONTRIBUTING, CLAUDE.md, ORIGINAL-BUGS
 

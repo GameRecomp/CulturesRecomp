@@ -133,6 +133,8 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
 
 /// The program, as the command line starts it.
 pub fn main() -> ExitCode {
+    #[cfg(target_os = "android")]
+    library::unpack_package();
     match main_result(std::env::args().skip(1).collect()) {
         Ok(code) => ExitCode::from(code as u8),
         Err(e) => {

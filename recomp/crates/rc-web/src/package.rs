@@ -22,6 +22,8 @@ pub fn target(system: &str) -> Option<Target> {
         "windows-x86_64" => Some(Target::X64Windows),
         "linux-x86_64" => Some(Target::X64SysV),
         "linux-arm64" => Some(Target::Arm64Linux),
+        // Its second library, for x86-64 devices, takes a second set of code.
+        "android" => Some(Target::Arm64Linux),
         // The program on Windows on ARM takes the same code as on Linux on ARM.
         "windows-arm64" => Some(Target::Arm64Linux),
         _ => None,
@@ -121,6 +123,8 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
     let folder = store::downloads().await?;
     let end = if template.starts_with(b"\x7fELF") {
         "AppImage"
+    } else if system == "android" {
+        "apk"
     } else {
         "zip"
     };
@@ -135,6 +139,11 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
     };
     let mut package = Package::new(&template, output).map_err(failed)?;
 
+    let targets = if package.is_apk() {
+        vec![Target::Arm64Linux, Target::X64SysV]
+    } else {
+        vec![target]
+    };
     // The code, one blob for each program the install has.
     let stamp = code::stamp(env!("CARGO_PKG_VERSION"), env!("RC_GIT_HASH"));
     for exe in PROGRAMS {
@@ -147,13 +156,18 @@ pub async fn make(key: &str, system: &str, template: &str) -> Result<String> {
         if !code::holds(&binaries, exe) {
             continue;
         }
-        let blob_name = code::name(&stamp, target.name(), &binaries);
+        let names: Vec<String> = targets
+            .iter()
+            .map(|t| code::name(&stamp, t.name(), &binaries))
+            .collect();
         progress("lift", 0, 1);
         let lifted = code::lift(binaries, &info.id).map_err(failed)?;
-        let blob = compile(target, &lifted)?;
-        package
-            .file(&format!("code/{blob_name}"), &blob)
-            .map_err(failed)?;
+        for (&target, blob_name) in targets.iter().zip(names) {
+            let blob = compile(target, &lifted)?;
+            package
+                .file(&format!("code/{blob_name}"), &blob)
+                .map_err(failed)?;
+        }
     }
 
     // The game, as the program's library has it.

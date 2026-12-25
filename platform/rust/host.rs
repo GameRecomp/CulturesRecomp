@@ -176,3 +176,34 @@ pub mod web {
         thousandths as f32 / 1000.0
     }
 }
+
+/// Copy the asset `name` of an Android package to `to`.
+#[cfg(target_os = "android")]
+pub fn copy_asset(name: &str, to: &std::path::Path) -> std::io::Result<()> {
+    use sdl3_sys::everything::*;
+    let fail = || std::io::Error::other(format!("{name}: not in the package"));
+    let name_c = std::ffi::CString::new(name).map_err(|_| fail())?;
+    // SAFETY: an asset read through SDL, closed here; the buffer is ours.
+    unsafe {
+        let io = SDL_IOFromFile(name_c.as_ptr(), c"rb".as_ptr());
+        if io.is_null() {
+            return Err(fail());
+        }
+        let mut out = std::fs::File::create(to)?;
+        let mut buffer = vec![0u8; 1 << 20];
+        loop {
+            let n = SDL_ReadIO(io, buffer.as_mut_ptr().cast(), buffer.len());
+            if n == 0 {
+                break;
+            }
+            std::io::Write::write_all(&mut out, &buffer[..n])?;
+        }
+        let complete = SDL_GetIOStatus(io) == SDL_IO_STATUS_EOF;
+        SDL_CloseIO(io);
+        if complete {
+            Ok(())
+        } else {
+            Err(fail())
+        }
+    }
+}
