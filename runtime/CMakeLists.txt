@@ -26,16 +26,17 @@ if(RC_RUST_TRIPLE)
     set(RC_RUST_TRIPLE_ARGS --target ${RC_RUST_TRIPLE})
     string(APPEND RC_RUST_OUT "/${RC_RUST_TRIPLE}")
 endif()
-set(RC_RUST_RUNTIME "${RC_RUST_OUT}/release/${CMAKE_STATIC_LIBRARY_PREFIX}rc_runtime${CMAKE_STATIC_LIBRARY_SUFFIX}")
+set(RC_RUST_RUNTIME "${RC_RUST_OUT}/release/${CMAKE_STATIC_LIBRARY_PREFIX}rc_hle${CMAKE_STATIC_LIBRARY_SUFFIX}")
 add_custom_target(rc_runtime_rust
     COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS
-            "${RC_CARGO}" build --release --quiet -p rc-runtime --target-dir "${RC_RUST_TARGET}" ${RC_RUST_TRIPLE_ARGS}
+            "${RC_CARGO}" build --release --quiet -p rc-hle --target-dir "${RC_RUST_TARGET}" ${RC_RUST_TRIPLE_ARGS}
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     BYPRODUCTS "${RC_RUST_RUNTIME}"
     COMMENT "Building the Rust runtime (cargo)"
     VERBATIM)
 add_dependencies(rc_runtime rc_runtime_rust)
-target_link_libraries(rc_runtime INTERFACE "${RC_RUST_RUNTIME}" rc_log ${CMAKE_DL_LIBS})
+# The Rust HLE modules call the platform and the HLE modules still in C.
+target_link_libraries(rc_runtime INTERFACE "${RC_RUST_RUNTIME}" rc_hle rc_platform rc_log ${CMAKE_DL_LIBS})
 if(WIN32)
     target_link_libraries(rc_runtime INTERFACE ntdll userenv ws2_32)
 endif()

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "rc-hle"
+description = "The Windows, DirectX and middleware APIs the games call, reimplemented"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "rust/lib.rs"
+# With the runtime in it, linked by the C code that is left (runtime/CMakeLists.txt).
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+rc-runtime = { path = "../runtime" }
+
+# Unsafe code is what this crate is for (guest memory, the platform's C interface).
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

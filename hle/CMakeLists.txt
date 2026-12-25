@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: MIT
 add_library(rc_hle STATIC
     modules.c
-    advapi32/advapi32.c
-    dinput/dinput.c
     dmusic/dmusic.c
     dmusic/dls.c
     dmusic/player.c
-    dsound/dsound.c
-    shell32/shell32.c
-    wsock/wsock.c
     dshow/dshow.c
     dplay/dplay.c
     dplay/net.c
@@ -42,8 +37,6 @@ add_library(rc_hle STATIC
     ddraw/d3d.c
     frames.c
     mss32/mss32.c
-    winmm/winmm.c
-    winmm/mci.c
 )
 target_include_directories(rc_hle PUBLIC include PRIVATE . "${PROJECT_SOURCE_DIR}/third_party/pl_mpeg")
 target_link_libraries(rc_hle PUBLIC rc_runtime rc_platform)

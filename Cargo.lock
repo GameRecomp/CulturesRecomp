@@ -633,6 +633,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-hle"
+version = "0.0.1"
+dependencies = [
+ "rc-runtime",
+]
+
+[[package]]
 name = "rc-ir"
 version = "0.0.1"
 

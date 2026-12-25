@@ -11,7 +11,7 @@ pub mod fault;
 pub mod ffi;
 pub mod hostfs;
 pub mod imports;
-mod log;
+pub mod log;
 pub mod mem;
 pub mod mmx;
 pub mod native;

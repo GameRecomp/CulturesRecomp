@@ -31,6 +31,31 @@ pub unsafe fn slice<'a>(addr: u32, len: usize) -> &'a mut [u8] {
     std::slice::from_raw_parts_mut(base().add(addr as usize), len)
 }
 
+pub fn ld8(a: u32) -> u8 {
+    // SAFETY: as `ld16`.
+    unsafe { base().add(a as usize).read() }
+}
+
+pub fn st8(a: u32, v: u8) {
+    // SAFETY: as `ld16`.
+    unsafe { base().add(a as usize).write(v) }
+}
+
+pub fn st16(a: u32, v: u16) {
+    // SAFETY: as `ld16`.
+    unsafe { base().add(a as usize).cast::<u16>().write_unaligned(v) }
+}
+
+/// The NUL-ended string at `a`, without the NUL; `None` for the null pointer. It borrows guest
+/// memory: copy it before the guest runs again.
+pub fn cstr<'a>(a: u32) -> Option<&'a [u8]> {
+    if a == 0 {
+        return None;
+    }
+    // SAFETY: the program's strings end in a NUL inside its memory.
+    Some(unsafe { std::ffi::CStr::from_ptr(base().add(a as usize).cast()) }.to_bytes())
+}
+
 pub fn ld16(a: u32) -> u16 {
     // SAFETY: guest memory the caller's addresses lie in; a page not committed faults, as on
     // the original system.

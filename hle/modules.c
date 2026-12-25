@@ -1,13 +1,8 @@
 /* SPDX-License-Identifier: MIT */
-#include "advapi32/advapi32.h"
 #include "ddraw/ddraw.h"
-#include "dinput/dinput.h"
 #include "dmusic/dmusic.h"
 #include "dplay/dplay.h"
 #include "dshow/dshow.h"
-#include "dsound/dsound.h"
-#include "shell32/shell32.h"
-#include "wsock/wsock.h"
 #include "mss32/mss32.h"
 #include "gdi32/gdi32.h"
 #include "kernel32/k32.h"
@@ -15,7 +10,6 @@
 #include "comctl32/comctl32.h"
 #include "comdlg32/comdlg32.h"
 #include "user32/user32.h"
-#include "winmm/winmm.h"
 
 void rc_hle_kernel32(void)
 {
@@ -66,23 +60,7 @@ void rc_hle_mss32(void)
     rc_mss32_init();
 }
 
-void rc_hle_winmm(void)
-{
-    rc_register_imports(rc_winmm_defs, rc_winmm_count);
-    rc_register_imports(rc_winmm_mci_defs, rc_winmm_mci_count);
-}
-
-void rc_hle_advapi32(void) { rc_register_imports(rc_advapi32_defs, rc_advapi32_count); }
-
-void rc_hle_dinput(void) { rc_register_imports(rc_dinput_defs, rc_dinput_count); }
-
 void rc_hle_dmusic(void) { rc_dmusic_init(); }
-
-void rc_hle_dsound(void) { rc_register_imports(rc_dsound_defs, rc_dsound_count); }
-
-void rc_hle_shell32(void) { rc_register_imports(rc_shell32_defs, rc_shell32_count); }
-
-void rc_hle_wsock(void) { rc_register_imports(rc_wsock_defs, rc_wsock_count); }
 
 void rc_hle_dshow(void) { rc_dshow_init(); }
 
