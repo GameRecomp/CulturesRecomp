@@ -64,6 +64,8 @@ struct Input {
     queue: VecDeque<Msg>,
     mouse_x: i32,
     mouse_y: i32,
+    /// While a button is held, where the program put the pointer and where the mouse was then.
+    anchor: Option<((i32, i32), (i32, i32))>,
     keys: [u8; 256],
     last_time: u32,
     last_pos: u32,
@@ -92,6 +94,7 @@ fn state() -> &'static mut Input {
         queue: VecDeque::new(),
         mouse_x: 0,
         mouse_y: 0,
+        anchor: None,
         keys: [0; 256],
         last_time: 0,
         last_pos: 0,
@@ -201,6 +204,14 @@ fn mk_flags() -> u32 {
     .into_iter()
     .filter(|&(vk, _)| k[vk] & 0x80 != 0)
     .fold(0, |f, (_, bit)| f | bit)
+}
+
+/// Whether a mouse button (left, right, middle) is down.
+fn buttons_held() -> bool {
+    let k = &state().keys;
+    [0x01, 0x02, 0x04]
+        .iter()
+        .any(|&vk: &usize| k[vk] & 0x80 != 0)
 }
 
 fn next_event() -> Option<Event> {
@@ -909,13 +920,33 @@ stdcall! {
         (if k & 0x80 != 0 { 0xff80 } else { 0 }) | u32::from(k & 1)
     }
     fn get_cursor_pos(cpu, out) {
-        st32(out, state().mouse_x as u32);
-        st32(out + 4, state().mouse_y as u32);
+        let held = buttons_held();
+        let s = state();
+        if !held {
+            s.anchor = None;
+        }
+        let (x, y) = match s.anchor {
+            Some((put, from)) => (put.0 + s.mouse_x - from.0, put.1 + s.mouse_y - from.1),
+            None => (s.mouse_x, s.mouse_y),
+        };
+        st32(out, x as u32);
+        st32(out + 4, y as u32);
         1
     }
     // The pointer goes where the program puts it, as far as the program sees it.
+    // The real pointer stays where it is (a browser cannot move it). A program that drags by
+    // putting the pointer back again and again, and takes the distance from there as the motion,
+    // therefore gets only the motion since it last did so, for as long as a button is held.
     fn set_cursor_pos(cpu, x, y) {
-        (state().mouse_x, state().mouse_y) = (x as i32, y as i32);
+        let held = buttons_held();
+        let s = state();
+        let put = (x as i32, y as i32);
+        if held {
+            s.anchor = Some((put, (s.mouse_x, s.mouse_y)));
+        } else {
+            s.anchor = None;
+            (s.mouse_x, s.mouse_y) = put;
+        }
         1
     }
     // The platform keeps the pointer in the window anyway.
