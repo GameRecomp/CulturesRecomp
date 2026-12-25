@@ -78,16 +78,6 @@ pub fn settings_rows(ui: &mut egui::Ui) {
                 });
             ui.end_row();
 
-            ui.label(tr("Scaling", "Skalierung"));
-            ui.horizontal(|ui| {
-                let mut mode = i32::from(d.smooth) + i32::from(d.smooth && d.pixel_art);
-                ui.selectable_value(&mut mode, 0, tr("Sharp", "Scharf"));
-                ui.selectable_value(&mut mode, 2, tr("Pixel art", "Pixelgrafik"));
-                ui.selectable_value(&mut mode, 1, tr("Smooth", "Weich"));
-                (d.smooth, d.pixel_art) = (mode != 0, mode == 2);
-            });
-            ui.end_row();
-
             ui.label(tr("Frames per second", "Bilder pro Sekunde"));
             ui.horizontal(|ui| {
                 for fps in [30, 60, 120] {
