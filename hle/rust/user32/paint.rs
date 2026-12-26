@@ -27,6 +27,11 @@ struct Desktop {
     frames: u32,
     uses_ddraw: Option<bool>,
     caption_font: u32,
+    /// A size the desktop is to take once it has been wanted for a moment, and since when; and
+    /// that the change is under way (it sends messages, which paint).
+    wanted: (i32, i32),
+    since: u64,
+    resizing: bool,
 }
 
 static DESKTOP: Global<Desktop> = Global::new(Desktop {
@@ -39,6 +44,9 @@ static DESKTOP: Global<Desktop> = Global::new(Desktop {
     frames: 0,
     uses_ddraw: None,
     caption_font: 0,
+    wanted: (0, 0),
+    since: 0,
+    resizing: false,
 });
 
 pub fn ddraw_primary() -> bool {
@@ -55,19 +63,63 @@ pub fn desktop_active() -> bool {
     desktop_on() && !ddraw_primary()
 }
 
+/// The desktop's size: `RC_DESKTOP=WxH`, else the resolution of the settings (the window's or
+/// the screen's size, divided by the factor chosen), as a game's screen.
 pub fn desktop_size() -> (i32, i32) {
     let d = DESKTOP.get();
     if d.w == 0 {
-        (d.w, d.h) = std::env::var("RC_DESKTOP")
-            .ok()
-            .and_then(|e| {
-                let (w, h) = e.split_once('x')?;
-                Some((w.parse().ok()?, h.parse().ok()?))
-            })
-            .filter(|&(w, h)| (640..=4096).contains(&w) && (480..=4096).contains(&h))
-            .unwrap_or((1024, 768));
+        (d.w, d.h) = fixed_size().unwrap_or_else(followed_size);
     }
     (d.w, d.h)
+}
+
+fn fixed_size() -> Option<(i32, i32)> {
+    let asked = std::env::var("RC_DESKTOP").ok()?;
+    let (w, h) = asked.split_once('x')?;
+    let size = (w.parse().ok()?, h.parse().ok()?);
+    ((640..=4096).contains(&size.0) && (480..=4096).contains(&size.1)).then_some(size)
+}
+
+fn followed_size() -> (i32, i32) {
+    let (w, h) = rc_platform::game_size().unwrap_or((1024, 768));
+    (w.clamp(640, 4096), h.clamp(480, 4096))
+}
+
+/// How long a new size has to rest (a window being dragged).
+const SETTLE_MS: u64 = 300;
+
+/// Give the desktop the size the settings and the window now ask for.
+///
+/// # Safety
+/// `c` is the calling thread's processor: the program's windows are sent their new sizes.
+pub unsafe fn follow(c: *mut Cpu) {
+    if !desktop_active() || DESKTOP.get().resizing || fixed_size().is_some() {
+        return;
+    }
+    let want = followed_size();
+    let now = clock::peek_ms();
+    let d = DESKTOP.get();
+    if want == (d.w, d.h) {
+        d.wanted = want;
+        return;
+    }
+    if d.wanted != want {
+        (d.wanted, d.since) = (want, now);
+        return;
+    }
+    if now - d.since < SETTLE_MS {
+        return;
+    }
+    let fb = vm::heap_alloc(0, (want.0 * want.1 * 4) as u32, true);
+    if fb == 0 {
+        return;
+    }
+    let old = (d.w, d.h);
+    vm::heap_free(d.fb);
+    (d.fb, d.w, d.h, d.background, d.resizing) = (fb, want.0, want.1, true, true);
+    host::window(want.0, want.1);
+    window::desktop_resized(c, old, want);
+    DESKTOP.get().resizing = false;
 }
 
 pub fn set_title(title: &[u8]) {

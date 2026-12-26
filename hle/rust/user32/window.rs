@@ -983,6 +983,30 @@ unsafe fn calc_client(c: *mut Cpu, hwnd: u32) {
     }
 }
 
+/// The desktop changed its size from `old` to `new`: windows that filled it, or were maximized,
+/// fill the new one; others stay where they are, within it.
+pub unsafe fn desktop_resized(c: *mut Cpu, old: (i32, i32), new: (i32, i32)) {
+    changed();
+    for h in siblings(0) {
+        let Some(w) = get(h) else {
+            continue;
+        };
+        let r = w.rect;
+        let filled = w.style & WS_MAXIMIZE != 0 || (r.l, r.t, r.r, r.b) == (0, 0, old.0, old.1);
+        if filled && !w.game {
+            set_pos(c, h, 0, 0, 0, new.0, new.1, SWP_NOZORDER | SWP_NOACTIVATE);
+        } else if r.l > new.0 - 40 || r.t > new.1 - 40 {
+            let (x, y) = (
+                r.l.min(new.0 - (r.r - r.l)).max(0),
+                r.t.min(new.1 - (r.b - r.t)).max(0),
+            );
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            set_pos(c, h, 0, x, y, 0, 0, flags);
+        }
+    }
+    paint::invalidate_all();
+}
+
 /// `SetWindowPos`'s work: `WM_WINDOWPOSCHANGING`, the new rectangle, `WM_NCCALCSIZE`,
 /// `WM_WINDOWPOSCHANGED`.
 #[allow(clippy::too_many_arguments)] // SetWindowPos's

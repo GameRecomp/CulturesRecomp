@@ -600,6 +600,7 @@ pub unsafe fn peek(c: *mut Cpu, out: u32, hwnd: u32, lo: u32, hi: u32, remove: b
             return true;
         }
     }
+    paint::follow(c);
     paint::present(false);
     thread::poll();
     false
@@ -722,6 +723,7 @@ pub unsafe fn track(c: *mut Cpu, x: &mut i32, y: &mut i32) -> bool {
         if key_state(0x01) & 0x80 == 0 && key_state(0x02) & 0x80 == 0 {
             return false;
         }
+        paint::follow(c);
         paint::paint_all(c);
         paint::present(false);
         thread::sleep(1);

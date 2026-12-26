@@ -7,6 +7,9 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Map editors: their area takes the game resolution of the settings (the window's size, or divided by the factor
+  chosen) and follows the window, so the scaling filters apply to them too. Run in scripts in the Northland, 8th
+  Wonder and Saga editors: new map, painting, objects, buildings, overview map, save and load, resizing.
 - Map editors: dialogs were painted over by the main window and could not be seen (new map, player characteristics,
   the about box and others), so the editor seemed to hang. Windows now stay above the window that owns them. The
   editor's copies of its view are made row by row instead of pixel by pixel. The reference pictures of the about box

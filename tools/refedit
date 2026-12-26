@@ -17,7 +17,7 @@ scene() { # NAME FRAMES..., the script on stdin
     mkdir -p "$out/$name"
     cat > "$out/$name/input.txt"
     for f; do shots+="$f:$out/$name/$f.bmp,"; last=$f; done
-    SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT="$out/$name/input.txt" \
+    SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT="$out/$name/input.txt" RC_DESKTOP=1024x768 \
         RC_SCREENSHOT="${shots%,}" RC_FRAMES=$((last + 1)) \
         timeout 300 "$bin" --game-dir orig/northland/gog-en --user-dir "$out/$name/user" --exe Editor.exe \
         > "$out/$name/log" 2>&1 || status=$?
