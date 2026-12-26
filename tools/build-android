@@ -30,7 +30,8 @@ declare -A triples=([arm64-v8a]=aarch64-linux-android [x86_64]=x86_64-linux-andr
 for abi in "${!triples[@]}"; do
     target=target/android-$abi
     CMAKE_GENERATOR=Ninja cargo ndk --target "$abi" --platform "$api" rustc --profile dist \
-        --target-dir "$target" -p cultures --features vendored-shared --lib --crate-type cdylib
+        --target-dir "$target" -p cultures --features vendored-shared --lib --crate-type cdylib \
+        -- -C link-arg=-Wl,--no-undefined
     built=$target/${triples[$abi]}/dist
     mkdir -p "$work/apk/lib/$abi"
     cp "$built/libcultures.so" "$work/apk/lib/$abi/libmain.so"

@@ -17,7 +17,8 @@ fn path(p: *const std::ffi::c_char) -> Option<PathBuf> {
 pub fn restart_at_exit() {
     #[cfg(target_os = "emscripten")]
     web::reload();
-    #[cfg(not(target_os = "emscripten"))]
+    // (A phone's program cannot start itself again; the menu does not offer it there.)
+    #[cfg(not(any(target_os = "emscripten", target_os = "android")))]
     {
         extern "C" fn again() {
             // An AppImage is started through its file, whose mount ends with this program.

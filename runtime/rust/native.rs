@@ -314,14 +314,36 @@ unsafe fn flush(p: *mut u8, len: usize) {
         #[cfg(target_vendor = "apple")]
         sys_icache_invalidate(p.cast(), len);
         #[cfg(not(target_vendor = "apple"))]
-        {
-            extern "C" {
-                fn __clear_cache(start: *mut u8, end: *mut u8);
-            }
-            __clear_cache(p, p.add(len));
-        }
+        flush_lines(p as usize, len);
     }
     let _ = (p, len);
+}
+
+/// Make `len` bytes of new code at `start` what the processor fetches: the data cache written
+/// back, the instruction cache emptied. Written out here: C compilers call `__clear_cache` of
+/// their runtime library for it, which an Android library is not linked with.
+#[cfg(all(
+    unix,
+    target_arch = "aarch64",
+    not(target_vendor = "apple"),
+    not(target_os = "emscripten")
+))]
+unsafe fn flush_lines(start: usize, len: usize) {
+    use std::arch::asm;
+    let kind: u64;
+    asm!("mrs {}, ctr_el0", out(reg) kind);
+    // The smallest line of each cache, in bytes.
+    let data = 4usize << ((kind >> 16) & 0xf);
+    let code = 4usize << (kind & 0xf);
+    let end = start + len;
+    for line in (start & !(data - 1)..end).step_by(data) {
+        asm!("dc cvau, {}", in(reg) line);
+    }
+    asm!("dsb ish");
+    for line in (start & !(code - 1)..end).step_by(code) {
+        asm!("ic ivau, {}", in(reg) line);
+    }
+    asm!("dsb ish", "isb");
 }
 
 #[cfg(windows)]
