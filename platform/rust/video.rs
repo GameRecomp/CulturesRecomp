@@ -51,6 +51,8 @@ pub(crate) struct Video {
     /// The rows a video's frames had cut off last.
     bars: i32,
     /// Frames shown since the time `.0` (ms), and the lines shown, made for the period before.
+    /// The game's frames since then that were not shown, being no different.
+    unchanged: u32,
     counted: (u64, u32),
     lines: Vec<CString>,
     /// When the canvas was last fitted to the page (a browser).
@@ -146,6 +148,7 @@ pub(crate) fn video() -> &'static mut Video {
         shown: Vec::new(),
         view: View::default(),
         bars: 0,
+        unchanged: 0,
         counted: (0, 0),
         lines: Vec::new(),
         sized: 0,
@@ -943,11 +946,16 @@ impl Video {
         if passed < 500 && !self.lines.is_empty() {
             return;
         }
-        let rate = u64::from(*frames) * 1000 / passed.max(1);
+        // The game's frames: those shown and those that were no different. The times are per
+        // frame of the game's.
+        let all = *frames + std::mem::take(&mut self.unchanged);
+        let rate = u64::from(all) * 1000 / passed.max(1);
         let spent = timing::take();
-        let per_frame = |ns: u64| ns as f64 / 1e6 / f64::from((*frames).max(1));
+        let per_frame = |ns: u64| ns as f64 / 1e6 / f64::from(all.max(1));
         let mut lines = vec![format!("{rate} FPS")];
         if self.display.overlay > 1 {
+            let shown = u64::from(*frames) * 1000 / passed.max(1);
+            lines.push(format!("{} {shown}", tr("shown", "gezeigt")));
             let (w, h) = self.frame;
             lines.push(format!("{w}x{h}"));
             // In the order of `timing::Part`.
@@ -1036,6 +1044,17 @@ fn show_kept(width: i32, height: i32) {
         SDL_RenderPresent(v.renderer);
     });
     v.follow_cursor();
+}
+
+/// Whether the frame kept is this one.
+pub fn shows(pixels: &[u32], width: i32, height: i32) -> bool {
+    let v = video();
+    v.last_size == (width, height) && v.last == pixels
+}
+
+/// The game drew a frame that is the one shown: it counts as one of its frames all the same.
+pub fn frame_unchanged() {
+    video().unchanged += 1;
 }
 
 /// The last frame shown and its size, empty before the first.

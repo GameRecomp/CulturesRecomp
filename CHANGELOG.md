@@ -7,6 +7,11 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Missions use much less processor time (Northland at 2272x1166 in scripted runs: 55 % of a core instead of all of
+  one, and about 59 pictures a second instead of 45): the frame limit holds for pictures that are no different from
+  the last one too (the game ran unbraked over those), and a 32-bit picture is compared and copied once. The FPS
+  display counts all of the game's frames, with a line for those shown: its times per frame looked several times
+  larger while nothing moved.
 - The mouse wheel zooms in in every game. 8th Wonder and the Saga only zoomed out. Cultures 1 comes set to change the
   perspective with the wheel: it is set to zoom once (a later choice in the game's options stays), and the wheel
   turned up zooms in as in the others. Run in scripted missions (the Spanish 8th Wonder was not).

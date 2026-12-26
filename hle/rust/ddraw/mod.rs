@@ -90,6 +90,8 @@ struct Shown {
 }
 
 struct Display {
+    /// When the last frame was let through the limit.
+    paced: u64,
     /// Index 0 stays empty.
     objects: Vec<Option<Object>>,
     w: u32,
@@ -117,6 +119,7 @@ static DISPLAY: Mutex<Display> = Mutex::new(Display {
     primary: 0,
     hwnd: 0,
     directdraw: 0,
+    paced: 0,
     shown: Shown {
         pixels: Vec::new(),
         size: (0, 0, 0),
@@ -399,6 +402,26 @@ impl Display {
             && shown.pixels == bytes(s.pixels, s.bytes())
     }
 
+    /// A 32-bit primary surface is the frame as it is: compared with the one the platform
+    /// keeps and copied once, with no copy of our own.
+    fn draw_32(&mut self, s: &Surface, now: u64) {
+        // SAFETY: the surface's memory, rows of four-byte pixels from an aligned allocation.
+        let pixels = unsafe { bytes(s.pixels, s.bytes()).align_to::<u32>().1 };
+        if rc_platform::shows(pixels, s.w as i32, s.h as i32) && now - self.shown.at < SAME_FRAME_MS
+        {
+            rc_platform::frame_unchanged();
+            return;
+        }
+        let mut frame = std::mem::take(&mut self.frame);
+        frame.clear();
+        frame.extend_from_slice(pixels);
+        // The copy of a picture of another depth, should one follow.
+        self.shown.pixels.clear();
+        rc_platform::present_swap(&mut frame, s.w as i32, s.h as i32);
+        self.frame = frame;
+        self.shown.at = now;
+    }
+
     /// The primary surface onto the window.
     fn draw(&mut self) {
         let Some(s) = self.at(self.primary).map(|x| x.s) else {
@@ -408,7 +431,12 @@ impl Display {
             return;
         }
         let now = clock::peek_ms();
+        if s.bpp == 32 && s.pitch == 4 * s.w {
+            self.draw_32(&s, now);
+            return;
+        }
         if self.same_as_shown(&s) && now - self.shown.at < SAME_FRAME_MS {
+            rc_platform::frame_unchanged();
             return;
         }
         let mut frame = std::mem::take(&mut self.frame);
@@ -432,16 +460,18 @@ impl Display {
 /// frame waits, when it looks for messages, until the frame is due. Not on the virtual clock,
 /// whose runs are to repeat exactly.
 unsafe extern "C" fn flush(_cpu: *mut Cpu) {
-    let shown_at = {
+    let paced_at = {
         let d = display();
         if d.pending.is_none() || d.primary == 0 {
             return;
         }
-        d.shown.at
+        d.paced
     };
     let max_fps = host::display_get().max_fps;
     if max_fps > 0 && !clock::is_virtual() {
-        let due = shown_at + 1000 / max_fps as u64;
+        // Counted from the last frame drawn, shown or not: an unchanged one is not shown, and
+        // the game must not run on unbraked for that.
+        let due = paced_at + 1000 / max_fps as u64;
         let now = clock::peek_ms();
         if now < due && due - now <= 1000 {
             thread::sleep((due - now) as u32);
@@ -449,6 +479,7 @@ unsafe extern "C" fn flush(_cpu: *mut Cpu) {
     }
     let mut d = display();
     d.pending = None;
+    d.paced = clock::peek_ms();
     d.draw();
 }
 
