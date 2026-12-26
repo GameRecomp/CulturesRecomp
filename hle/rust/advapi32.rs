@@ -151,6 +151,9 @@ impl Registry {
     /// The installer's entries, then what the program wrote before.
     fn load(&mut self) {
         self.loaded = true;
+        // Cultures 1's CD installer creates this key (and the GOG one fills it). The game reads
+        // none of its settings, the system pointer's among them, if it cannot open it.
+        self.add_key(b"HKLM\\SOFTWARE\\Funatics\\Cultures");
         if let Some(p) = game_dir().and_then(|d| hostfs::resolve(d, b"registry-install.txt", false))
         {
             self.load_file(&hostfs::path(&p), true);

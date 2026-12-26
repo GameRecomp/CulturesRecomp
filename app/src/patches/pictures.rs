@@ -47,6 +47,33 @@ const CALLS: [u32; 35] = [
     0x0049_1d53,
 ];
 
+/// Cultures 1 has the same stretch, and uses it for its loading picture (drawn for a 4:3 screen)
+/// when a mission's screen has another shape: the routine's start, in GOG (EN, DE) and Gold.
+const C1_STRETCH: [u32; 2] = [0x0048_9ba0, 0x0048_ab00];
+
+/// At the routine's start the destination is the argument above the return address.
+unsafe extern "C" fn stretch_c1(c: *mut Cpu) {
+    let c = &*c;
+    let size = |picture: u32| (mem::ld32(picture + 0x10), mem::ld32(picture + 0x14));
+    let (from, to) = (size(c.r[ECX]), size(mem::ld32(c.r[ESP] + 4)));
+    // A whole screen's picture onto the whole screen of another shape.
+    if from.0 >= 640 && from.1 >= 480 && to == rc_platform::frame_size() {
+        let shapes = (
+            u64::from(from.0) * u64::from(to.1),
+            u64::from(to.0) * u64::from(from.1),
+        );
+        if shapes.0 != shapes.1 {
+            rc_platform::picture_next(from.0, from.1);
+        }
+    }
+}
+
+pub fn register_cultures1() {
+    for at in C1_STRETCH {
+        dispatch::on_point(at, stretch_c1);
+    }
+}
+
 /// The source picture is `ecx`, the destination the argument on the stack; both have their
 /// width and height at +0x10 and +0x14.
 unsafe extern "C" fn stretch(c: *mut Cpu) {

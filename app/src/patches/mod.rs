@@ -35,4 +35,5 @@ pub fn cultures1() {
     options::cultures1();
     button::register_cultures1();
     fields::register_cultures1();
+    pictures::register_cultures1();
 }

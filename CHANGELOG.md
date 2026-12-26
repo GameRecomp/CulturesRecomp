@@ -35,8 +35,11 @@ your own copy. Nothing of the games is included or downloaded.
   X11 the pointer can be 3x and 4x only with the Vulkan renderer. Run in scripts: all filters in all five games
   (OpenGL), pixel-identical output from the software, OpenGL, OpenGL ES, Vulkan and SDL GPU renderers, and the Saga
   with xBR and FSR in Firefox.
-- A tap on a text field (name, host address, chat) opens the system's on-screen keyboard (Cultures 1: the English
-  version only). Not tried on a touch device.
+- Cultures 1: resizing the window in a mission froze the game; the loading picture was stretched on wide screens; in
+  the Gold CD version the first start drew the game's own pointer and ignored its settings. Fixed, and checked in
+  scripts with the GOG English, GOG German and Gold versions. Open: after loading a saved game the view is not where
+  it was when saving (not known whether the original does the same).
+- A tap on a text field (name, host address, chat) opens the system's on-screen keyboard. Not tried on a touch device.
 - Gamepad and touch control.
 - The games' own graphics options show the level of detail only; the rest is in the settings menu.
 - Cultures 2, Northland, 8th Wonder and the Saga: six faults of the originals and the multiplayer music and map

@@ -63,15 +63,17 @@ unsafe extern "C" fn drawn(c: *mut Cpu) {
     show((left - 4, top - 4, WIDTH, height + 8));
 }
 
-/// Cultures 1 (GOG, English; the German programs have not been looked at): the draw method of
-/// its input widgets (the player's name, the chat) and their class. The widget keeps its own
-/// rectangle.
-const C1_DRAW: u32 = 0x0047_9599;
-const C1_INPUT: u32 = 0x004a_6b84;
+/// Cultures 1: the draw method of its input widgets (the player's name, the chat) and their
+/// class, in GOG (EN, DE) and Gold. The widget keeps its own rectangle.
+const C1: [(u32, u32); 2] = [(0x0047_9599, 0x004a_6b84), (0x0047_a4e1, 0x004a_7bc8)];
 
 unsafe extern "C" fn drawn_c1(c: *mut Cpu) {
-    let widget = (*c).r[ECX];
-    if mem::ld32(widget) != C1_INPUT {
+    let c = &*c;
+    let widget = c.r[ECX];
+    if !C1
+        .iter()
+        .any(|&(at, class)| at == c.eip && mem::ld32(widget) == class)
+    {
         return;
     }
     let word = |at| mem::ld32(widget + at) as i32;
@@ -110,5 +112,7 @@ pub fn register() {
 }
 
 pub fn register_cultures1() {
-    dispatch::on_point(C1_DRAW, drawn_c1);
+    for (at, _) in C1 {
+        dispatch::on_point(at, drawn_c1);
+    }
 }

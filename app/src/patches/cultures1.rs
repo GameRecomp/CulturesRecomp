@@ -371,7 +371,10 @@ unsafe extern "C" fn mainloop(cpu: *mut Cpu) {
         return;
     }
     let now = clock::peek_ms();
-    match state().pending {
+    // (Read first: the lock of `match state().pending` would last through its arms, which
+    // lock again.)
+    let pending = state().pending;
+    match pending {
         Some((pending, since)) if pending == size => {
             if now - since < SETTLE_MS {
                 return;

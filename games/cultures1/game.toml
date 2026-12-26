@@ -82,6 +82,7 @@ points = [
     0x0043daa0, # recomp button: the mission window hears a command
     0x0043d57c, # recomp button: a page entry's text was fetched
     0x00479599, # a text field is drawn: the on-screen keyboard
+    0x00489ba0, # the stretch of pictures: the loading picture keeps its shape
 ]
 
 [[binary]]
@@ -126,6 +127,8 @@ points = [
     0x0047398f, # options: the factory goes on after adding it
     0x0043daa0, # recomp button: the mission window hears a command
     0x0043d57c, # recomp button: a page entry's text was fetched
+    0x00479599, # a text field is drawn: the on-screen keyboard
+    0x00489ba0, # the stretch of pictures: the loading picture keeps its shape
 ]
 
 [[binary]]
@@ -172,6 +175,8 @@ points = [
     0x004748de, # options: the factory goes on after adding it
     0x0043e253, # recomp button: the mission window hears a command
     0x0043dd2f, # recomp button: a page entry's text was fetched
+    0x0047a4e1, # a text field is drawn: the on-screen keyboard
+    0x0048ab00, # the stretch of pictures: the loading picture keeps its shape
 ]
 
 [[binary]]
