@@ -406,6 +406,22 @@ object (at +0x30) holds the camera (+0x944/+0x948 in Northland, +0x928 in Cultur
 frame is drawn; +0x78 of the view is the wheel's zoom. Cultures 1: one widget with the camera at +0x178/+0x17c, its
 `scroll(dx, dy)` (`0x40f195` in the GOG builds) and the frame flag at +0x1d0.
 
+## Where the time goes in a mission
+
+Sampled with `perf` in scripted missions on the real clock (2272 x 1166, 32-bit; Northland, Cultures 2, 8th Wonder,
+Saga), shares of the processor time:
+
+- 30 to 50 %: one game function, the blitter that draws sprites with transparency, pixel by pixel in MMX
+  (`0x4615b2` Northland, `0x459aaa` Cultures 2, `0x46534f` 8th Wonder, `0x464b77` Saga). Its MMX is translated to
+  vector instructions inline; what is left is the work itself. A replacement in Rust doing several pixels at once
+  (a hook per build) would be the next step **(open)**.
+- 23 to 32 %: the game's copies of whole pictures and map layers (`rep movsd`, run as the host's `memmove`).
+- 4 to 13 %: ours, comparing the picture with the one shown (to skip an unchanged one), converting and uploading.
+
+Cultures 1 (16-bit) needs much less: under half a core, mostly copies, the conversion and the comparison. The virtual
+clock of scripted runs is no use for this: the game loop then runs unpaced and 98 % of its pictures repeat. The
+time of a run varies by about 10 %. 16-bit is not cheaper (a Northland run took longer with it).
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)

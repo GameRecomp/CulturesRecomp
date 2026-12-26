@@ -7,8 +7,8 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
-- A little faster (about 5 % of a Northland mission's processor time): MMX shifts by a fixed count are translated
-  as such, and a 32-bit picture is converted row by row instead of pixel by pixel.
+- Less work per frame: MMX shifts by a fixed count are translated as such, and a 32-bit picture is converted row by
+  row instead of pixel by pixel. A few per cent in scripted runs, within their spread of about 10 %.
 - Touch and pen: dragging over a mission's map moves it, and it glides on after a flick; holding first and then
   dragging draws the selection frame; holding and lifting right-clicks. The pen hovers, and with its button held
   draws a frame at once. The three-finger tap is gone (the menu is "Recomp Options" in the game). Run with scripted
