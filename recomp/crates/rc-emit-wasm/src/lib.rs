@@ -118,6 +118,8 @@ const F_FSTSW: u32 = 5;
 const F_POINT: u32 = 6;
 /// `rc.mmx(c, op, a, b) -> i64`: one MMX operation (`op`: the `rc_ir::MmxOp` in declaration
 /// order, as rc/mmx.h's RC_MMX_OPS lists them).
+/// Imported still, to keep the helpers' order; MMX is translated to vector instructions.
+#[allow(dead_code)]
 const F_MMX: u32 = 7;
 /// `rc.string(c, code)`: a repeated string copy or fill (`code`: the element's bytes, plus 16
 /// to fill).
@@ -358,6 +360,14 @@ const L_REG: u32 = 3; // 8 of them
 const L_FLAG: u32 = 11; // 6 of them
 const FIXED_LOCALS: u32 = 17;
 
+/// Which way an MMX shift goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Left,
+    Right,
+    Signed,
+}
+
 struct Emitter<'a> {
     f: &'a Function,
     cx: &'a Compiler,
@@ -369,6 +379,7 @@ struct Emitter<'a> {
     /// Scratch locals not in use, by type.
     free32: Vec<u32>,
     free64: Vec<u32>,
+    free128: Vec<u32>,
     /// Block starts: address to case number.
     cases: BTreeMap<u32, u32>,
     /// The case being emitted, and the frames opened inside it.
@@ -388,6 +399,7 @@ impl<'a> Emitter<'a> {
             tmps: HashMap::new(),
             free32: Vec::new(),
             free64: Vec::new(),
+            free128: Vec::new(),
             cases: BTreeMap::new(),
             case: 0,
             frames: Vec::new(),
@@ -598,12 +610,7 @@ impl<'a> Emitter<'a> {
                     .local_get(L_C)
                     .i64_load(mem(layout::MM + 8 * u64::from(*n), 3));
             }
-            E::Mmx(op, a, b) => {
-                self.i().local_get(L_C).i32_const(*op as i32);
-                self.exact(a, W::B64);
-                self.exact(b, W::B64);
-                self.i().call(F_MMX);
-            }
+            E::Mmx(op, a, b) => self.mmx(*op, a, b),
             E::FpuStatus => {
                 self.i()
                     .local_get(L_C)
@@ -654,6 +661,159 @@ impl<'a> Emitter<'a> {
                 self.i().select();
             }
         }
+    }
+
+    /// A 64-bit value as a vector, in both halves (the operations are by lanes, and only the
+    /// low half is taken back).
+    fn vector(&mut self, e: &E) {
+        self.exact(e, W::B64);
+        self.i().i64x2_splat();
+    }
+
+    /// One MMX operation, with 128-bit vector instructions; the result is an i64 again.
+    fn mmx(&mut self, op: rc_ir::MmxOp, a: &E, b: &E) {
+        use rc_ir::MmxOp as M;
+        match op {
+            M::Psllw => return self.mmx_shift(a, b, 16, Way::Left),
+            M::Pslld => return self.mmx_shift(a, b, 32, Way::Left),
+            M::Psllq => return self.mmx_shift(a, b, 64, Way::Left),
+            M::Psrlw => return self.mmx_shift(a, b, 16, Way::Right),
+            M::Psrld => return self.mmx_shift(a, b, 32, Way::Right),
+            M::Psrlq => return self.mmx_shift(a, b, 64, Way::Right),
+            M::Psraw => return self.mmx_shift(a, b, 16, Way::Signed),
+            M::Psrad => return self.mmx_shift(a, b, 32, Way::Signed),
+            M::Packsswb | M::Packssdw | M::Packuswb => {
+                // Both values in one vector: its narrowed lanes are `a`'s, then `b`'s.
+                self.vector(a);
+                self.exact(b, W::B64);
+                self.i().i64x2_replace_lane(1);
+                let both = self.scratch_vector();
+                let i = &mut self.i();
+                i.local_tee(both).local_get(both);
+                match op {
+                    M::Packsswb => i.i8x16_narrow_i16x8_s(),
+                    M::Packuswb => i.i8x16_narrow_i16x8_u(),
+                    _ => i.i16x8_narrow_i32x4_s(),
+                };
+                self.free128.push(both);
+                self.i().i64x2_extract_lane(0);
+                return;
+            }
+            _ => {}
+        }
+        self.vector(a);
+        self.vector(b);
+        // The interleavings of the low or high halves: elements of `bytes`, from `a` and `b`
+        // by turns (`b`'s bytes are 16 up in the shuffle's numbering).
+        let interleave = |bytes: u8, high: bool| -> [u8; 16] {
+            let from = if high { 4 } else { 0 };
+            std::array::from_fn(|i| {
+                let (i, size) = (i as u8, bytes);
+                let element = i / (2 * size);
+                let source = (i / size) % 2;
+                (from + element * size + i % size) % 8 + 16 * source
+            })
+        };
+        let i = &mut self.i();
+        match op {
+            M::Punpcklbw => i.i8x16_shuffle(interleave(1, false)),
+            M::Punpcklwd => i.i8x16_shuffle(interleave(2, false)),
+            M::Punpckldq => i.i8x16_shuffle(interleave(4, false)),
+            M::Punpckhbw => i.i8x16_shuffle(interleave(1, true)),
+            M::Punpckhwd => i.i8x16_shuffle(interleave(2, true)),
+            M::Punpckhdq => i.i8x16_shuffle(interleave(4, true)),
+            M::Paddb => i.i8x16_add(),
+            M::Paddw => i.i16x8_add(),
+            M::Paddd => i.i32x4_add(),
+            M::Paddsb => i.i8x16_add_sat_s(),
+            M::Paddsw => i.i16x8_add_sat_s(),
+            M::Paddusb => i.i8x16_add_sat_u(),
+            M::Paddusw => i.i16x8_add_sat_u(),
+            M::Psubb => i.i8x16_sub(),
+            M::Psubw => i.i16x8_sub(),
+            M::Psubd => i.i32x4_sub(),
+            M::Psubsb => i.i8x16_sub_sat_s(),
+            M::Psubsw => i.i16x8_sub_sat_s(),
+            M::Psubusb => i.i8x16_sub_sat_u(),
+            M::Psubusw => i.i16x8_sub_sat_u(),
+            M::Pmullw => i.i16x8_mul(),
+            // The full products of the low four words, their high halves narrowed (they fit).
+            M::Pmulhw => {
+                i.i32x4_extmul_low_i16x8_s().i32_const(16).i32x4_shr_s();
+                let high = self.scratch_vector();
+                self.i()
+                    .local_tee(high)
+                    .local_get(high)
+                    .i16x8_narrow_i32x4_s();
+                self.free128.push(high);
+                self.i().i64x2_extract_lane(0);
+                return;
+            }
+            M::Pmaddwd => i.i32x4_dot_i16x8_s(),
+            M::Pcmpeqb => i.i8x16_eq(),
+            M::Pcmpeqw => i.i16x8_eq(),
+            M::Pcmpeqd => i.i32x4_eq(),
+            M::Pcmpgtb => i.i8x16_gt_s(),
+            M::Pcmpgtw => i.i16x8_gt_s(),
+            _ => i.i32x4_gt_s(),
+        };
+        self.i().i64x2_extract_lane(0);
+    }
+
+    /// A shift of the lanes (`width` bits; 64: the whole value) by the count in `b`, all of
+    /// whose 64 bits count: from the width on, a logical shift leaves nothing and an
+    /// arithmetic one the sign.
+    fn mmx_shift(&mut self, a: &E, b: &E, width: u32, way: Way) {
+        let count = self.scratch(W::B64);
+        self.exact(b, W::B64);
+        self.i().local_set(count);
+        if width == 64 {
+            self.exact(a, W::B64);
+            let i = &mut self.i();
+            i.local_get(count);
+            match way {
+                Way::Left => i.i64_shl(),
+                _ => i.i64_shr_u(),
+            };
+        } else {
+            self.vector(a);
+            let i = &mut self.i();
+            i.local_get(count);
+            if way == Way::Signed {
+                // At most one less than the width.
+                let most = i64::from(width) - 1;
+                i.i64_const(most)
+                    .local_get(count)
+                    .i64_const(most)
+                    .i64_lt_u()
+                    .select();
+            }
+            i.i32_wrap_i64();
+            match (way, width) {
+                (Way::Left, 16) => i.i16x8_shl(),
+                (Way::Left, _) => i.i32x4_shl(),
+                (Way::Right, 16) => i.i16x8_shr_u(),
+                (Way::Right, _) => i.i32x4_shr_u(),
+                (Way::Signed, 16) => i.i16x8_shr_s(),
+                (Way::Signed, _) => i.i32x4_shr_s(),
+            };
+            i.i64x2_extract_lane(0);
+        }
+        if way != Way::Signed {
+            self.i()
+                .i64_const(0)
+                .local_get(count)
+                .i64_const(i64::from(width))
+                .i64_lt_u()
+                .select();
+        }
+        self.release(count, W::B64);
+    }
+
+    fn scratch_vector(&mut self) -> u32 {
+        self.free128
+            .pop()
+            .unwrap_or_else(|| self.new_local(ValType::V128))
     }
 
     fn bin(&mut self, op: B, w: W, a: &E, b: &E) {

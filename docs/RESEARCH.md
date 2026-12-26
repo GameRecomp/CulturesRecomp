@@ -448,6 +448,11 @@ kept), then comparing the picture (6 to 10 %) and the shadow blitter `0x496f45` 
 picture is not shown, which the FPS display did not count: its times per frame were several times too large while
 nothing moved, and the frame limit did not hold, so the loop ran unbraked **(both fixed)**.
 
+**In a browser** (Saga mission, Firefox, profiled with `MOZ_PROFILER_STARTUP`): every MMX instruction was a call into
+the runtime, a fifth of the time in two drawing functions of the game (`0x466511`, `0x49ea7b`); they are vector
+instructions now (`rc-emit-wasm`, checked against the processor by the difftest, which needs `emsdk`'s `node`). Left:
+the translated code, our sprite blitter, comparing and copying pictures.
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)

@@ -7,6 +7,9 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- In the browser the games' MMX instructions are translated to WebAssembly vector instructions; each was a call into
+  the runtime. A Saga mission in Firefox took about 17 ms of game code a pass instead of 21 to 37. Games added before
+  are translated again when they are next played.
 - Missions use much less processor time (Northland at 2272x1166 in scripted runs: 55 % of a core instead of all of
   one, and about 59 pictures a second instead of 45): the frame limit holds for pictures that are no different from
   the last one too (the game ran unbraked over those), and a 32-bit picture is compared and copied once. The FPS

@@ -705,6 +705,18 @@ impl Instance {
             }
             _ => {}
         }
+        // A random 64-bit count is past every lane's width; an MMX shift by a register is
+        // tried with small ones too.
+        if matches!(
+            m,
+            M::Psllw | M::Pslld | M::Psllq | M::Psrlw | M::Psrld | M::Psrlq | M::Psraw | M::Psrad
+        ) && ins.op_kind(1) == OpKind::Register
+            && ins.op_register(1) != ins.op_register(0)
+            && rng.below(4) != 0
+        {
+            let at = MMX_IN + 8 * ins.op_register(1).number();
+            s.window[at..at + 8].copy_from_slice(&u64::from(rng.below(72)).to_le_bytes());
+        }
         if is_shift(m) {
             let ci = if matches!(m, M::Shld | M::Shrd) { 2 } else { 1 };
             let count = match ins.op_kind(ci) {
