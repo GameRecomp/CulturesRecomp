@@ -7,6 +7,8 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Android: the games inside an all-in-one app were never copied out of it, so none showed as installed. Not yet tried
+  on a device.
 - `cultures`: a start screen with all five games. Add a game from its GOG installer, the Gold CD image, a zip
   or an installed folder; its code is translated on the first start.
 - A game can be added in several languages; the system's is preselected, else English. Files two installs share

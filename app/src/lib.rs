@@ -42,6 +42,9 @@ fn progress(done: u64, total: u64) {
 }
 
 fn main_result(args: Vec<String>) -> Result<i32, String> {
+    // Here, where both ways of starting go: SDL's activity does not call `main`.
+    #[cfg(target_os = "android")]
+    library::unpack_package();
     let mut game: Option<String> = None;
     let mut dir = std::env::var_os("RC_GAME_DIR")
         .filter(|d| !d.is_empty())
@@ -133,8 +136,6 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
 
 /// The program, as the command line starts it.
 pub fn main() -> ExitCode {
-    #[cfg(target_os = "android")]
-    library::unpack_package();
     match main_result(std::env::args().skip(1).collect()) {
         Ok(code) => ExitCode::from(code as u8),
         Err(e) => {
