@@ -4,7 +4,8 @@
 //! 0xAARRGGBB words.
 //!
 //! xBR and FSR 1.0 follow MIT-licensed code; their notices are in `THIRD-PARTY.md`:
-//! - `xbr`: Hyllian's xBR-lv2-noblend, Copyright (C) 2011-2016 Hyllian - sergiogdb@gmail.com
+//! - `xbr`: Hyllian's xBR-lv2 (the edge rules of its "noblend" shader, with the corners mixed by
+//!   how much of a pixel an edge line covers), Copyright (C) 2011-2016 Hyllian - sergiogdb@gmail.com
 //! - `fsr`: AMD FidelityFX Super Resolution 1.0 (EASU and RCAS), Copyright (c) 2021 Advanced
 //!   Micro Devices, Inc.
 //!
@@ -138,7 +139,7 @@ pub fn scale(filter: Filter, src: Source, dst: &mut [u32], dw: usize, dh: usize)
         Filter::Smooth => separable(src, dst, dw, dh, 1, |d| (1.0 - d).max(0.0)),
         Filter::Bicubic => separable(src, dst, dw, dh, 2, catmull_rom),
         Filter::Lanczos => separable(src, dst, dw, dh, 2, lanczos2),
-        Filter::Xbr => xbr(src, dst, dw, dh),
+        Filter::Xbr => xbr(src, dst, dw, dh, OPAQUE),
         Filter::Fsr => fsr(src, dst, dw, dh),
         Filter::Scanlines => screen(src, dst, dw, dh, false),
         Filter::Crt => screen(src, dst, dw, dh, true),
@@ -290,12 +291,17 @@ struct Edges {
     first: u8,
 }
 
-fn xbr(src: Source, dst: &mut [u32], dw: usize, dh: usize) {
+/// A frame's pixels say nothing in their top byte: they are all opaque.
+const OPAQUE: u32 = 0xff00_0000;
+
+/// `solid` is added to every pixel read: [`OPAQUE`] for a frame, 0 for a picture with its own
+/// transparency.
+fn xbr(src: Source, dst: &mut [u32], dw: usize, dh: usize, solid: u32) {
     let (w, h) = (src.width, src.height);
     let mut lumas = vec![0i16; w * h];
     rows(&mut lumas, w, |y, line| {
         for (x, l) in line.iter_mut().enumerate() {
-            *l = luma(src.at(x as i32, y as i32)) as i16;
+            *l = luma(src.at(x as i32, y as i32) | solid) as i16;
         }
     });
     let lumas = Lumas {
@@ -309,6 +315,8 @@ fn xbr(src: Source, dst: &mut [u32], dw: usize, dh: usize) {
             *e = look(&lumas, x as i32, y as i32);
         }
     });
+    // How much of a source pixel an output pixel is.
+    let step = (w as f32 / dw as f32 + h as f32 / dh as f32) / 2.0;
     rows(dst, dw, |y, line| {
         let at_y = (y as f32 + 0.5) * h as f32 / dh as f32;
         let (sy, fy) = ((at_y as usize).min(h - 1), at_y.fract());
@@ -318,13 +326,11 @@ fn xbr(src: Source, dst: &mut [u32], dw: usize, dh: usize) {
             let edges = &edges[sy * w + sx];
             let (x, y) = (sx as i32, sy as i32);
             *out = if edges.any == 0 {
-                src.at(x, y)
+                src.at(x, y) | solid
             } else {
                 let near = [(0, 0), (0, -1), (-1, 0), (0, 1), (1, 0)]
-                    .map(|(dx, dy)| src.at(x + dx, y + dy));
-                let light = [(0, 0), (0, -1), (-1, 0), (0, 1), (1, 0)]
-                    .map(|(dx, dy)| lumas.at(x + dx, y + dy));
-                corner(edges, &near, &light, fx, fy)
+                    .map(|(dx, dy)| src.at(x + dx, y + dy) | solid);
+                corner(edges, &near, fx, fy, step)
             };
         }
     });
@@ -405,10 +411,25 @@ fn look(lumas: &Lumas, x: i32, y: i32) -> Edges {
     edges
 }
 
-/// The colour at (fx, fy) inside the pixel; `near` and their lightness are the pixel's and its
-/// neighbours B, D, H and F.
+/// `a` with a share `t` of `b`, by opacity (the pointer's pictures have transparent pixels).
 #[inline]
-fn corner(edges: &Edges, near: &[u32; 5], light: &[i32; 5], fx: f32, fy: f32) -> u32 {
+fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let (wa, wb) = ((a >> 24) as f32 * (1.0 - t), (b >> 24) as f32 * t);
+    let alpha = wa + wb;
+    if alpha <= 0.0 {
+        return 0;
+    }
+    let channel = |shift: u32| {
+        let (ca, cb) = ((a >> shift & 0xff) as f32, (b >> shift & 0xff) as f32);
+        (((ca * wa + cb * wb) / alpha + 0.5) as u32) << shift
+    };
+    ((alpha + 0.5) as u32) << 24 | channel(16) | channel(8) | channel(0)
+}
+
+/// The colour at (fx, fy) inside the pixel; `near` is the pixel and its neighbours B, D, H and F,
+/// `step` the size of an output pixel.
+#[inline]
+fn corner(edges: &Edges, near: &[u32; 5], fx: f32, fy: f32, step: f32) -> u32 {
     const A: [[f32; 4]; 3] = [[1.0, -1.0, -1.0, 1.0]; 3];
     const B: [[f32; 4]; 3] = [
         [1.0, 1.0, -1.0, -1.0],
@@ -420,34 +441,49 @@ fn corner(edges: &Edges, near: &[u32; 5], light: &[i32; 5], fx: f32, fy: f32) ->
         [1.0, 1.0, -0.5, 0.0],
         [2.0, 0.0, -1.0, 0.5],
     ];
-    let under = |line: usize, k: usize| A[line][k] * fy + B[line][k] * fx > C[line][k];
-    let mut cut = 0u8;
-    for k in 0..4 {
+    // 1 / (|A| + |B|) of each line, the same for all four corners.
+    const NORM: [f32; 3] = [1.0 / 2.0, 1.0 / 2.5, 1.0 / 2.5];
+    let fine = 1.0 / step;
+    // How much of the output pixel lies beyond the line: all, none, or a part of it.
+    let beyond = |line: usize, k: usize| {
+        let past = A[line][k] * fy + B[line][k] * fx - C[line][k];
+        // The second and third line are steeper in one direction for one pair of corners and
+        // in the other for the other, their sum the same.
+        (past * NORM[line] * fine + 0.5).clamp(0.0, 1.0)
+    };
+    let mut share = [0.0f32; 4];
+    for (k, share) in share.iter_mut().enumerate() {
         let bit = 1 << k;
-        if (edges.edr & bit != 0 && (under(0, k) || (edges.left & bit != 0 && under(1, k))))
-            || (edges.up & bit != 0 && under(2, k))
-        {
-            cut |= bit;
+        if edges.edr & bit != 0 {
+            *share = beyond(0, k);
+            if edges.left & bit != 0 {
+                *share = share.max(beyond(1, k));
+            }
         }
-    }
-    if cut == 0 {
-        return near[0];
+        if edges.up & bit != 0 {
+            *share = share.max(beyond(2, k));
+        }
     }
     // Which neighbour each corner takes: of F, H / B, F / D, B / H, D.
     const PICK: [[usize; 2]; 4] = [[4, 3], [1, 4], [2, 1], [3, 2]];
-    let pick = |k: usize| PICK[k][usize::from(edges.first & (1 << k) == 0)];
-    let one = [0, 1, 2]
-        .into_iter()
-        .find(|k| cut & (1 << k) != 0)
-        .map_or(0, pick);
-    let two = [3, 2, 1]
-        .into_iter()
-        .find(|k| cut & (1 << k) != 0)
-        .map_or(0, pick);
-    if (light[two] - light[0]).abs() >= (light[one] - light[0]).abs() {
-        near[two]
+    let cut = |k: &usize| share[*k] > 0.0;
+    let mixed = |k: Option<usize>| {
+        k.map_or(near[0], |k| {
+            let from = PICK[k][usize::from(edges.first & (1 << k) == 0)];
+            mix(near[0], near[from], share[k])
+        })
+    };
+    if share == [0.0; 4] {
+        return near[0];
+    }
+    let one = mixed([0, 1, 2].into_iter().find(cut));
+    let two = mixed([3, 2, 1].into_iter().find(cut));
+    // Of two corners meeting here, the one that changes the pixel more.
+    let here = luma(near[0]);
+    if (luma(two) - here).abs() >= (luma(one) - here).abs() {
+        two
     } else {
-        near[one]
+        one
     }
 }
 
@@ -674,7 +710,7 @@ fn rcas(b: &Colour, d: &Colour, e: &Colour, f: &Colour, h: &Colour) -> u32 {
 /// four pixels mixed into one, which smooths the edges.
 pub fn pointer(src: Source, dw: usize, dh: usize) -> Vec<u32> {
     let mut fine = vec![0; 4 * dw * dh];
-    xbr(src, &mut fine, 2 * dw, 2 * dh);
+    xbr(src, &mut fine, 2 * dw, 2 * dh, 0);
     (0..dw * dh)
         .map(|i| {
             let at = 2 * (i / dw) * 2 * dw + 2 * (i % dw);
@@ -730,14 +766,40 @@ mod tests {
     }
 
     #[test]
-    fn xbr_rounds_a_diagonal_and_takes_only_the_colours_there() {
+    fn xbr_smooths_a_diagonal_at_every_size() {
         let (black, white) = (0xff00_0000, 0xffff_ffff);
-        let src: Vec<u32> = (0..64)
-            .map(|i| if i % 8 >= i / 8 { white } else { black })
+        let src: Vec<u32> = (0..256)
+            .map(|i| if i % 16 > i / 16 { white } else { black })
             .collect();
-        let out = enlarge(Filter::Xbr, &src, 8, 8, 32, 32);
-        assert!(out.iter().all(|&p| p == black || p == white));
-        assert_ne!(out, enlarge(Filter::Sharp, &src, 8, 8, 32, 32));
+        // Twice the size is what the wheel zoom does, and where cutting only pixels wholly
+        // past the line would change nothing.
+        for k in [2, 3, 4] {
+            let out = enlarge(Filter::Xbr, &src, 16, 16, 16 * k, 16 * k);
+            let sharp = enlarge(Filter::Sharp, &src, 16, 16, 16 * k, 16 * k);
+            let changed = out.iter().zip(&sharp).filter(|(a, b)| a != b).count();
+            assert!(changed >= 14, "x{k}: {changed}");
+        }
+    }
+
+    #[test]
+    fn a_frame_with_an_empty_top_byte_is_filtered_like_any_other() {
+        // The games' frames are XRGB: the byte a pointer's transparency would be in is 0.
+        let src: Vec<u32> = (0..256)
+            .map(|i| if i % 16 > i / 16 { 0x00ff_ffff } else { 0 })
+            .collect();
+        let opaque: Vec<u32> = src.iter().map(|p| p | 0xff00_0000).collect();
+        // Only the colours are shown; the top byte is not part of the picture.
+        let colours = |src: &[u32], f| -> Vec<u32> {
+            let out = enlarge(f, src, 16, 16, 32, 32);
+            out.into_iter().map(|p| p & 0xff_ffff).collect()
+        };
+        for f in Filter::ALL {
+            let out = colours(&src, f);
+            assert_eq!(out, colours(&opaque, f), "{f:?}");
+            if f != Filter::Sharp {
+                assert_ne!(out, colours(&opaque, Filter::Sharp), "{f:?}");
+            }
+        }
     }
 
     #[test]
