@@ -441,6 +441,13 @@ Cultures 1 (16-bit) needs much less: under half a core, mostly copies, the conve
 clock of scripted runs is no use for this: the game loop then runs unpaced and 98 % of its pictures repeat. The
 time of a run varies by about 10 %. 16-bit is not cheaper (a Northland run took longer with it).
 
+A later round (the same mission, the sprites ours): a game draws its whole picture in every pass of its loop, changed
+or not, and its copies of it are now the largest share (about 30 %, the host's `memmove`); our blitter follows (20 to
+33 %, waiting for memory more than computing: four pixels at once with SSE2 gained 2 to 3 % of the run and was not
+kept), then comparing the picture (6 to 10 %) and the shadow blitter `0x496f45` (5 to 7 %, the game's). An unchanged
+picture is not shown, which the FPS display did not count: its times per frame were several times too large while
+nothing moved, and the frame limit did not hold, so the loop ran unbraked **(both fixed)**.
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)
