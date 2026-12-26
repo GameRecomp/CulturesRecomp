@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The settings menu: opened over the running game (which waits meanwhile) with F12, Start and
-//! Back on a gamepad, or a tap with three fingers; also shown by the start menu.
+//! Back on a gamepad; also shown by the start menu.
 
 use crate::scale::Filter;
 use crate::settings::{self, Display};

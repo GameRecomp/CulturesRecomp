@@ -10,6 +10,7 @@ mod fields;
 mod fixes;
 mod options;
 mod pictures;
+mod touch;
 mod tweaks;
 mod tweaks_table;
 mod zoom;
@@ -26,6 +27,7 @@ pub fn c2engine() {
     fixes::register();
     tweaks::register();
     zoom::register();
+    touch::register();
     fields::register();
 }
 
@@ -35,5 +37,6 @@ pub fn cultures1() {
     options::cultures1();
     button::register_cultures1();
     fields::register_cultures1();
+    touch::register_cultures1();
     pictures::register_cultures1();
 }

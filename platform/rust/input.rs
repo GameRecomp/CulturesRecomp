@@ -24,10 +24,18 @@ const TOUCH_SLOP: i32 = 12;
 const PINCH_STEP: f32 = 1.25;
 const FINGERS: usize = 10;
 const QUEUE: usize = 64;
-/// A finger resting this long is a right click.
+/// A finger that rested this long draws a frame when moved, and right-clicks when lifted.
 const LONG_PRESS_MS: u64 = 600;
-/// Two fingers dragged this far (window fraction) scroll; a tap with three opens the menu.
+/// Two fingers dragged this far (window fraction) scroll the map.
 const PAN_SLOP: f32 = 0.04;
+/// After a drag the map runs on at the fingers' speed and slows down: the time in which that
+/// speed falls to 1/e, the speed (frame pixels per ms) below which it stops, and how long
+/// before the lift the last move may lie (a finger held still throws nothing).
+const GLIDE_TAU_MS: f32 = 325.0;
+const GLIDE_STOP: f32 = 0.03;
+const GLIDE_FRESH_MS: u64 = 80;
+/// The fastest a map glides on (frame pixels per ms): a flick, not a jump across the map.
+const GLIDE_MAX: f32 = 3.0;
 /// The pointer crosses the frame's height in this many seconds with the stick full over.
 const STICK_CROSSING_S: f32 = 1.2;
 const DEAD_ZONE: f32 = 0.2;
@@ -65,10 +73,14 @@ struct Input {
     /// A key that types came since the last text.
     key_typed: bool,
     pad: Option<Pad>,
-    /// Where two fingers started, and the most fingers down since all were up.
+    /// The drag of the press given, in frame pixels: where it started and was last.
+    drag: Drag,
+    /// The pen's button is held: its tip draws a frame at once.
+    barrel: bool,
+    /// Where two fingers started, then where they were last (window fraction).
     pan: Option<(f32, f32)>,
-    most_fingers: usize,
-    panned: bool,
+    panning: bool,
+    glide: Glide,
     menu_wanted: bool,
 }
 
@@ -83,9 +95,24 @@ static INPUT: Global<Input> = Global::new(Input {
     text: None,
     key_typed: false,
     pad: None,
+    drag: Drag {
+        pannable: false,
+        claimed: false,
+        moved: false,
+        from: (0, 0),
+        last: (0, 0),
+        delta: (0, 0),
+    },
+    barrel: false,
     pan: None,
-    most_fingers: 0,
-    panned: false,
+    panning: false,
+    glide: Glide {
+        speed: (0.0, 0.0),
+        moved_at: 0,
+        running: None,
+        rest: (0.0, 0.0),
+        scroll: (0, 0),
+    },
     menu_wanted: false,
 });
 
@@ -108,10 +135,135 @@ pub fn tap(vk: i32) {
     }
 }
 
-fn give_held() {
+/// Give the press held back. `pannable`: what follows may move the map instead, if the game
+/// finds the press on it ([`claim`]).
+fn give_held(pannable: bool) {
     if let Some((press, _)) = INPUT.get().held.take() {
-        INPUT.get().pressed = true;
+        let at = (press.x, press.y);
+        let i = INPUT.get();
+        i.pressed = true;
+        i.glide.stop();
+        i.drag = Drag {
+            pannable,
+            from: at,
+            last: at,
+            ..Drag::default()
+        };
         queue(press);
+    }
+}
+
+// ---- dragging the map ----
+
+#[derive(Clone, Copy, Default)]
+struct Drag {
+    pannable: bool,
+    /// The game found the press on its map.
+    claimed: bool,
+    moved: bool,
+    from: (i32, i32),
+    last: (i32, i32),
+    /// How far the map is to be moved, not yet taken.
+    delta: (i32, i32),
+}
+
+/// The game found a press on its map: true if it is a finger's or a pen's that drags the map
+/// when moved (the game then draws no frame and ignores the release after a move).
+pub fn claim() -> bool {
+    let d = &mut INPUT.get().drag;
+    d.claimed = d.pannable;
+    d.claimed
+}
+
+/// The finger or pen that drags the map is still down.
+pub fn claimed() -> bool {
+    let i = INPUT.get();
+    i.pressed && i.drag.claimed
+}
+
+/// The drag claimed has moved: its release is no click.
+pub fn dragged() -> bool {
+    let d = &INPUT.get().drag;
+    d.claimed && d.moved
+}
+
+/// How far the map is to move since the last call, in frame pixels: with a finger or pen that
+/// drags it, with two fingers, and gliding on after either has lifted.
+pub fn take_drag() -> (i32, i32) {
+    // SAFETY: no requirements.
+    let now = unsafe { SDL_GetTicks() };
+    let i = INPUT.get();
+    let (mut x, mut y) = std::mem::take(&mut i.glide.scroll);
+    if i.drag.claimed {
+        let d = std::mem::take(&mut i.drag.delta);
+        (x, y) = (x + d.0, y + d.1);
+    }
+    let g = i.glide.run(now);
+    (x + g.0, y + g.1)
+}
+
+/// The speed of a drag, and its running on.
+#[derive(Clone, Copy)]
+struct Glide {
+    /// Frame pixels per ms, smoothed, and when the fingers last moved.
+    speed: (f32, f32),
+    moved_at: u64,
+    /// Gliding since: when it was last taken.
+    running: Option<u64>,
+    /// Less than a pixel, carried over.
+    rest: (f32, f32),
+    /// What two fingers moved, not yet taken.
+    scroll: (i32, i32),
+}
+
+impl Glide {
+    fn stop(&mut self) {
+        (self.speed, self.running, self.rest) = ((0.0, 0.0), None, (0.0, 0.0));
+    }
+
+    fn moved(&mut self, dx: i32, dy: i32, now: u64) {
+        let dt = now.saturating_sub(self.moved_at).clamp(8, 100) as f32;
+        let keep = if now.saturating_sub(self.moved_at) > GLIDE_FRESH_MS {
+            0.0 // a new start
+        } else {
+            0.5
+        };
+        self.speed.0 = keep * self.speed.0 + (1.0 - keep) * dx as f32 / dt;
+        self.speed.1 = keep * self.speed.1 + (1.0 - keep) * dy as f32 / dt;
+        self.moved_at = now;
+    }
+
+    fn lifted(&mut self, now: u64) {
+        if now.saturating_sub(self.moved_at) <= GLIDE_FRESH_MS {
+            self.running = Some(now);
+            let over = self.speed.0.hypot(self.speed.1) / GLIDE_MAX;
+            if over > 1.0 {
+                self.speed = (self.speed.0 / over, self.speed.1 / over);
+            }
+        } else {
+            self.stop();
+        }
+    }
+
+    /// The way glided since the last call.
+    fn run(&mut self, now: u64) -> (i32, i32) {
+        let Some(last) = self.running else {
+            return (0, 0);
+        };
+        let dt = now.saturating_sub(last).min(100) as f32;
+        let left = (-dt / GLIDE_TAU_MS).exp();
+        let way = GLIDE_TAU_MS * (1.0 - left);
+        let (x, y) = (
+            self.speed.0 * way + self.rest.0,
+            self.speed.1 * way + self.rest.1,
+        );
+        self.rest = (x.fract(), y.fract());
+        self.speed = (self.speed.0 * left, self.speed.1 * left);
+        self.running = Some(now);
+        if self.speed.0.hypot(self.speed.1) < GLIDE_STOP {
+            self.stop();
+        }
+        (x as i32, y as i32)
     }
 }
 
@@ -467,32 +619,38 @@ fn gamepad_sticks(now: u64) {
 
 // ---- touch: a press held back, pinching and scrolling ----
 
-/// Two fingers dragged hold arrow keys; three tapped open the menu.
+/// Two fingers dragged move the map with them.
 fn two_fingers() {
+    let frame = video().frame;
+    let gestures = video().display.touch_gestures;
     let i = INPUT.get();
-    i.most_fingers = i.most_fingers.max(i.fingers.len());
-    if i.fingers.len() != 2 || !video().display.touch_gestures {
+    if i.fingers.len() != 2 || !gestures {
+        i.pan = None;
         return;
     }
     let (a, b) = (i.fingers[0], i.fingers[1]);
     let middle = ((a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0);
-    let start = *i.pan.get_or_insert(middle);
-    let (dx, dy) = (middle.0 - start.0, middle.1 - start.1);
-    // The map follows the fingers: dragging right shows what is to the left.
-    let held = [dx > PAN_SLOP, dx < -PAN_SLOP, dy > PAN_SLOP, dy < -PAN_SLOP];
-    if held.contains(&true) {
-        i.panned = true;
+    let last = *i.pan.get_or_insert(middle);
+    let (dx, dy) = (middle.0 - last.0, middle.1 - last.1);
+    if !i.panning && dx.abs() <= PAN_SLOP && dy.abs() <= PAN_SLOP {
+        return; // a pinch moves the middle a little too
     }
-    arrows(held);
+    let (w, h) = (frame.0 as f32, frame.1 as f32);
+    let (dx, dy) = ((dx * w).round() as i32, (dy * h).round() as i32);
+    i.glide.scroll.0 += dx;
+    i.glide.scroll.1 += dy;
+    // SAFETY: no requirements.
+    i.glide.moved(dx, dy, unsafe { SDL_GetTicks() });
+    (i.panning, i.pan) = (true, Some(middle));
 }
 
 fn fingers_up() {
     let i = INPUT.get();
-    if i.most_fingers == 3 && !i.panned {
-        i.menu_wanted = true;
+    if i.panning {
+        // SAFETY: no requirements.
+        i.glide.lifted(unsafe { SDL_GetTicks() });
     }
-    (i.pinching, i.pan, i.most_fingers, i.panned) = (false, None, 0, false);
-    arrows([false; 4]);
+    (i.pinching, i.pan, i.panning) = (false, None, false);
 }
 
 fn finger_set(id: SDL_FingerID, x: f32, y: f32, down: bool) {
@@ -553,21 +711,48 @@ fn pinch_by(scale: f32) {
     }
 }
 
-/// What becomes of a pointer event made from a finger: false if dropped (or kept for later).
+/// What becomes of a pointer event made from a finger or a pen's tip: false if dropped (or
+/// kept for later).
 fn touch_pointer(e: &Event) -> bool {
+    let gestures = video().display.touch_gestures;
+    // SAFETY: no requirements.
+    let now = unsafe { SDL_GetTicks() };
     if e.kind == EV_MOUSE_BUTTON && e.button == 1 {
         let i = INPUT.get();
         if e.down != 0 {
             if !i.pinching && i.fingers.len() < 2 {
-                // SAFETY: no requirements.
-                i.held = Some((*e, unsafe { SDL_GetTicks() }));
+                i.held = Some((*e, now));
+                if i.barrel {
+                    give_held(false); // a frame at once
+                }
             }
             return false;
         }
-        give_held(); // a tap: the press, then this release
-        if INPUT.get().pressed {
-            INPUT.get().pressed = false;
-            queue(*e);
+        match i.held {
+            // Rested and lifted: a right click.
+            Some((press, at)) if gestures && now - at >= LONG_PRESS_MS => {
+                i.held = None;
+                for down in [1, 0] {
+                    queue(Event {
+                        button: 2,
+                        down,
+                        ..press
+                    });
+                }
+            }
+            _ => give_held(false), // a tap: the press, then this release
+        }
+        let i = INPUT.get();
+        if i.pressed {
+            i.pressed = false;
+            if i.drag.pannable && i.drag.claimed && i.drag.moved {
+                i.glide.lifted(now);
+            }
+            let mut up = *e;
+            if i.drag.claimed {
+                (up.x, up.y) = i.drag.from;
+            }
+            queue(up);
         }
         return false;
     }
@@ -576,16 +761,57 @@ fn touch_pointer(e: &Event) -> bool {
         if i.pinching {
             return false;
         }
-        if let Some((press, _)) = i.held {
+        // The press and this move after it, both by the queue.
+        let pressing = i.held.is_some();
+        if let Some((press, at)) = i.held {
             let (dx, dy) = (e.x - press.x, e.y - press.y);
-            if dx * dx + dy * dy > TOUCH_SLOP * TOUCH_SLOP {
-                give_held();
-                queue(*e);
+            if dx * dx + dy * dy <= TOUCH_SLOP * TOUCH_SLOP {
+                return false; // the pointer stays at the press
             }
-            return false; // the pointer stays at the press
+            // Moved at once: the map's drag. Moved after resting: a frame.
+            give_held(gestures && now - at < LONG_PRESS_MS);
+        }
+        let i = INPUT.get();
+        if i.pressed && i.drag.pannable {
+            let d = &mut i.drag;
+            let step = (e.x - d.last.0, e.y - d.last.1);
+            d.delta.0 += step.0;
+            d.delta.1 += step.1;
+            d.last = (e.x, e.y);
+            d.moved |= (e.x, e.y) != d.from;
+            i.glide.moved(step.0, step.1, now);
+            if d.claimed {
+                return false; // the pointer stays, or the screen's edge would scroll too
+            }
+        }
+        if pressing {
+            queue(*e);
+            return false;
         }
     }
     true
+}
+
+/// A finger of the input script (`RC_INPUT`): pressed (1), moved (2) or lifted (0) at a place
+/// in the frame, through the same gestures as a real one.
+pub fn script_finger(what: i32, x: i32, y: i32) {
+    let e = Event {
+        kind: if what == 2 {
+            EV_MOUSE_MOVE
+        } else {
+            EV_MOUSE_BUTTON
+        },
+        button: i32::from(what != 2),
+        down: i32::from(what == 1),
+        source: SRC_TOUCH,
+        x,
+        y,
+        ..Event::default()
+    };
+    INPUT.get().last = (x as f32, y as f32);
+    if touch_pointer(&e) {
+        queue(e);
+    }
 }
 
 fn source_of(which: SDL_MouseID) -> i32 {
@@ -606,8 +832,11 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
         match SDL_EventType(ev.r#type) {
             SDL_EVENT_FINGER_DOWN | SDL_EVENT_FINGER_MOTION => {
                 let t = ev.tfinger;
-                if t.touchID == SDL_MOUSE_TOUCHID {
-                    return None; // SDL's touches from the mouse
+                if t.touchID == SDL_MOUSE_TOUCHID || t.touchID == SDL_PEN_TOUCHID {
+                    return None; // SDL's touches from the mouse and the pen
+                }
+                if SDL_EventType(ev.r#type) == SDL_EVENT_FINGER_DOWN {
+                    INPUT.get().glide.stop();
                 }
                 finger_set(t.fingerID, t.x, t.y, true);
                 two_fingers();
@@ -622,7 +851,7 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
             }
             SDL_EVENT_FINGER_UP | SDL_EVENT_FINGER_CANCELED => {
                 let t = ev.tfinger;
-                if t.touchID != SDL_MOUSE_TOUCHID {
+                if t.touchID != SDL_MOUSE_TOUCHID && t.touchID != SDL_PEN_TOUCHID {
                     finger_set(t.fingerID, 0.0, 0.0, false);
                     if INPUT.get().fingers.is_empty() {
                         fingers_up();
@@ -654,7 +883,7 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                 e.source = source_of(m.which);
                 (e.x, e.y) = (m.x as i32, m.y as i32);
                 INPUT.get().last = (m.x, m.y);
-                (e.source != SRC_TOUCH || touch_pointer(&e)).then_some(e)
+                (e.source == SRC_MOUSE || touch_pointer(&e)).then_some(e)
             }
             SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => {
                 let b = ev.button;
@@ -667,10 +896,19 @@ fn translate(ev: &SDL_Event) -> Option<Event> {
                     _ => 3,
                 };
                 e.down = b.down.into();
+                if e.source == SRC_PEN && e.button == 2 {
+                    INPUT.get().barrel = b.down;
+                    return None; // the pen's button: a frame, not a right click
+                }
+                if b.down && e.source == SRC_MOUSE {
+                    let i = INPUT.get();
+                    i.drag = Drag::default();
+                    i.glide.stop();
+                }
                 if b.down {
                     text_pressed(e.x, e.y);
                 }
-                (e.source != SRC_TOUCH || touch_pointer(&e)).then_some(e)
+                (e.source == SRC_MOUSE || touch_pointer(&e)).then_some(e)
             }
             SDL_EVENT_MOUSE_WHEEL => {
                 let w = ev.wheel;
@@ -782,19 +1020,9 @@ pub fn poll() -> Option<Event> {
     // SAFETY: no requirements.
     let now = unsafe { SDL_GetTicks() };
     let gestures = video().display.touch_gestures;
-    if let Some((press, at)) = INPUT.get().held {
-        if gestures && now - at >= LONG_PRESS_MS {
-            // Still resting: a right click in its place.
-            INPUT.get().held = None;
-            for down in [1, 0] {
-                queue(Event {
-                    button: 2,
-                    down,
-                    ..press
-                });
-            }
-        } else if !gestures && now - at >= TOUCH_WAIT_MS {
-            give_held();
+    if let Some((_, at)) = INPUT.get().held {
+        if !gestures && now - at >= TOUCH_WAIT_MS {
+            give_held(false); // held still: the press it was
         }
     }
     gamepad_sticks(now);

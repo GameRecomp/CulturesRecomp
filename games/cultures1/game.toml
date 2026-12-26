@@ -52,6 +52,8 @@ returns = [0x49d8f5]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Touch: the map dragged (app/src/patches/touch.rs).
+    0x0040f7d2, 0x0040f7f2, 0x0040ee6a,
     0x00466b44, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)
     0x00466c24, # resolution: the settings were read, before the mode check (patch_resolution.c)
     0x00466c3d, # resolution: the settings were checked (a window entry passes)
@@ -98,6 +100,8 @@ returns = [0x49d8f5]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Touch: the map dragged (app/src/patches/touch.rs).
+    0x0040f7d2, 0x0040f7f2, 0x0040ee6a,
     0x00466b44, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)
     0x00466c24, # resolution: the settings were read, before the mode check (patch_resolution.c)
     0x00466c3d, # resolution: the settings were checked (a window entry passes)
@@ -146,6 +150,8 @@ returns = [0x49e855]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Touch: the map dragged (app/src/patches/touch.rs).
+    0x0040f846, 0x0040f866, 0x0040eede,
     0x00467632, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)
     0x00467712, # resolution: the settings were read, before the mode check (patch_resolution.c)
     0x0046772b, # resolution: the settings were checked (a window entry passes)

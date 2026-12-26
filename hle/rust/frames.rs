@@ -154,6 +154,10 @@ impl Script {
                     return events; // the next frames check for it
                 }
                 "area" => host::area_set(a, b),
+                // A finger through the platform's gestures.
+                "fdown" => rc_platform::script_finger(1, a, b),
+                "fmove" => rc_platform::script_finger(2, a, b),
+                "fup" => rc_platform::script_finger(0, a, b),
                 "touch" => self.source = SOURCE_TOUCH,
                 "pen" => self.source = SOURCE_PEN,
                 "mouse" => self.source = SOURCE_MOUSE,

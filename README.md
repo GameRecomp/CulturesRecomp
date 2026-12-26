@@ -70,11 +70,11 @@ switching (JSPI): current Chrome, Edge or Firefox.
 
 | | |
 |-|-|
-| Settings menu | **F12**, the gamepad's Guide button (or Start + Back), or a tap with three fingers |
+| Settings menu | **F12**, the gamepad's Guide button (or Start + Back), or "Recomp Options" in the game's options |
 | Full screen | **Alt+Enter**, or in the menu |
 | Screenshot (PNG) | **Print** or **F11** |
 | Gamepad | left stick: pointer; A/B: left/right click; right stick or pad: scroll; shoulders: wheel; Start: Escape |
-| Touch | tap: click; long press: right click; two fingers: scroll the map, pinch: zoom |
+| Touch, pen | tap: click; drag: move the map; hold, then drag: draw a frame; hold and lift: right click; two fingers: move the map, pinch: mouse wheel. The pen also hovers, and draws a frame at once with its button held |
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
 widescreen), how the picture is scaled (pixel exact,

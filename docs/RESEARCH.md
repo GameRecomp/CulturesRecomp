@@ -398,6 +398,14 @@ one. Detail: C1 `Graphic Detail Level` 0 is "High" (the GOG and the default valu
 engine draws in 16 bits unless its command line says `-gfx_screen_depth:32`, which the program passes: the same art with
 many more shades (a mission frame 42,800 colours instead of 5,100). C1 offers 8 and 16 bits; the program uses 16.
 
+## Dragging the map (touch, pen)
+
+Where the places are, per build, is in `app/src/patches/touch.rs`. Cultures 2 engine: the map is a widget whose view
+object (at +0x30) holds the camera (+0x944/+0x948 in Northland, +0x928 in Cultures 2, +0x94c in the others) and has a
+`move(dx, dy)` that keeps within the map; a left press sets a flag at +0x1f4 of the widget, from which the selection
+frame is drawn; +0x78 of the view is the wheel's zoom. Cultures 1: one widget with the camera at +0x178/+0x17c, its
+`scroll(dx, dy)` (`0x40f195` in the GOG builds) and the frame flag at +0x1d0.
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)

@@ -7,6 +7,10 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Touch and pen: dragging over a mission's map moves it, and it glides on after a flick; holding first and then
+  dragging draws the selection frame; holding and lifting right-clicks. The pen hovers, and with its button held
+  draws a frame at once. The three-finger tap is gone (the menu is "Recomp Options" in the game). Run with scripted
+  fingers in all five games' missions; not tried on a touch screen or with a pen.
 - Android: the games inside an all-in-one app were never copied out of it, so none showed as installed. Not yet tried
   on a device.
 - `cultures`: a start screen with all five games. Add a game from its GOG installer, the Gold CD image, a zip
@@ -28,7 +32,7 @@ your own copy. Nothing of the games is included or downloaded.
   download.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
-- Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,
+- Settings menu in the game (F12, gamepad Guide): full screen, resolution and widescreen,
   scaling, frame limit, mouse pointer, gamepad, touch gestures, and a way back to the start screen. It speaks the
   running game's language (English, German, Spanish, French, Italian, Polish).
 - Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0 (not in the browser), scanlines, CRT.
