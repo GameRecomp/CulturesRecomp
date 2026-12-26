@@ -864,8 +864,8 @@ pub unsafe fn show(c: *mut Cpu, hwnd: u32, cmd: u32) {
     if show && top && !game && !paint::ddraw_primary() && (framed || paint::desktop_on()) {
         paint::desktop_start();
     }
-    if show && cmd == 3 && top && !game {
-        // SW_SHOWMAXIMIZED
+    if show && top && !game && (cmd == 3 || get(hwnd).is_some_and(|w| pinned(w))) {
+        // SW_SHOWMAXIMIZED, or the main window, which is never anything else
         let (dw, dh) = paint::desktop_size();
         if let Some(w) = get(hwnd) {
             w.style |= WS_MAXIMIZE;
@@ -1007,6 +1007,27 @@ pub unsafe fn desktop_resized(c: *mut Cpu, old: (i32, i32), new: (i32, i32)) {
     paint::invalidate_all();
 }
 
+/// The program's main window on our desktop (an editor's): a framed, sizable window that no
+/// other owns. It fills the desktop, which is the whole of our window: it is not moved, sized or
+/// restored.
+fn pinned(w: &Window) -> bool {
+    !w.game
+        && w.style & WS_CHILD == 0
+        && w.owner == 0
+        && w.style & WS_CAPTION == WS_CAPTION
+        && w.style & WS_THICKFRAME != 0
+        && !paint::ddraw_primary()
+}
+
+/// Where a window asked to be at `to` goes.
+fn placed(hwnd: u32, to: Rect) -> Rect {
+    if !get(hwnd).is_some_and(|w| pinned(w)) || !paint::desktop_on() {
+        return to;
+    }
+    let (w, h) = paint::desktop_size();
+    Rect::new(0, 0, w, h)
+}
+
 /// `SetWindowPos`'s work: `WM_WINDOWPOSCHANGING`, the new rectangle, `WM_NCCALCSIZE`,
 /// `WM_WINDOWPOSCHANGED`.
 #[allow(clippy::too_many_arguments)] // SetWindowPos's
@@ -1063,12 +1084,16 @@ pub unsafe fn set_pos(
     if flags & SWP_NOMOVE == 0 || flags & SWP_NOSIZE == 0 {
         let v = |at| ld32(wp + at) as i32;
         let (nx, ny, nw, nh) = (v(8), v(12), v(16), v(20));
-        w.rect = Rect::new(
+        let to = Rect::new(
             nx,
             ny,
             nx.wrapping_add(nw.max(0)),
             ny.wrapping_add(nh.max(0)),
         );
+        let to = placed(hwnd, to);
+        if let Some(w) = get(hwnd) {
+            w.rect = to;
+        }
         changed();
     }
     if change {
