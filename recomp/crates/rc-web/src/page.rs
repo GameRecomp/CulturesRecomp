@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! The page: the games in this browser, adding one, and playing one. In the game, F12 (or a tap
-//! with three fingers) opens its settings.
+//! The page: the games in this browser, adding one, and playing one. In the game, F12 opens its
+//! settings.
 
 use std::cell::{Cell, RefCell};
 
@@ -590,8 +590,8 @@ fn setup() -> Result<()> {
         ),
         (
             "keys",
-            "F12 or a tap with three fingers opens the settings.",
-            "F12 oder ein Tipp mit drei Fingern öffnet die Einstellungen.",
+            "F12 opens the settings.",
+            "F12 öffnet die Einstellungen.",
         ),
     ] {
         text(id, tr(english, deutsch));
