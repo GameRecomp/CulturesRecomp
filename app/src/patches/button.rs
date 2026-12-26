@@ -10,7 +10,7 @@
 //! text is given where the page fetches an entry's.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use rc_runtime::cpu::{Cpu, EAX, EBP, ECX, ESI, ESP};
 use rc_runtime::{dispatch, imports, mem, vm};
@@ -175,6 +175,8 @@ const LAST_GAP: u32 = 0x10;
 
 /// Where the first button of the page being built was put.
 static TOP: AtomicU32 = AtomicU32::new(0);
+/// The "General" page is being built. All pages end where the third button is added.
+static GENERAL: AtomicBool = AtomicBool::new(false);
 
 /// The button's command; the engine's "Exit Game" and "Restart Game" are 0x32c8 and 0x32c9.
 const COMMAND: u32 = 0x32ca;
@@ -242,9 +244,13 @@ unsafe extern "C" fn first(c: *mut Cpu) {
     let top = mem::ld32(y).wrapping_sub(RAISED);
     mem::st32(y, top);
     TOP.store(top, Relaxed);
+    GENERAL.store(true, Relaxed);
 }
 
 unsafe extern "C" fn added(c: *mut Cpu) {
+    if !GENERAL.swap(false, Relaxed) {
+        return;
+    }
     if let Some(&b) = BUILDS.iter().find(|b| b.added == (*c).eip) {
         let rect = (*c).r[EBP].wrapping_sub(RECT);
         let (y, height) = (mem::ld32(rect + 4), mem::ld32(rect + 12));

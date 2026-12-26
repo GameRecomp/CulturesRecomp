@@ -37,6 +37,7 @@ your own copy. Nothing of the games is included or downloaded.
   with xBR and FSR in Firefox.
 - Android: the app failed to start with "cannot locate symbol __clear_cache". Fixed in the code; not yet run on a
   device.
+- The "Recomp Options" button is on the options window's "General" page only; it also showed on the others.
 - Cultures 1: resizing the window in a mission froze the game; the loading picture was stretched on wide screens; in
   the Gold CD version the first start drew the game's own pointer and ignored its settings. Fixed, and checked in
   scripts with the GOG English, GOG German and Gold versions. Open: after loading a saved game the view is not where
