@@ -406,6 +406,17 @@ object (at +0x30) holds the camera (+0x944/+0x948 in Northland, +0x928 in Cultur
 frame is drawn; +0x78 of the view is the wheel's zoom. Cultures 1: one widget with the camera at +0x178/+0x17c, its
 `scroll(dx, dy)` (`0x40f195` in the GOG builds) and the frame flag at +0x1d0.
 
+## The sprite blitter
+
+`draw(sprite, picture, x, y, palette)`, a method of a sprite set (`ecx`): `0x4615b2` Northland, `0x459aaa` Cultures 2,
+`0x46534f` 8th Wonder, `0x46427f` its Spanish build, `0x464b77` the Saga; two register allocations of one source. A
+set has the first sprite's number (+4), the count (+8), 24-byte entries (+0x24: kind, x, y, w, h, first line), the
+run data (+0x28) and a table of line starts (+0x2c: `x << 22 | offset`, `0xffffffff` for an empty line). A line is
+runs ending in 0: with bit 7 set that many pixels are skipped, else that many pairs of palette index and opacity `a`
+follow. Each channel becomes `(under * (256 - a) + colour * a) >> 8`. Lines that start left of the picture, and all
+lines of a sprite beyond its right edge, are clipped pixel by pixel and leave the fourth byte 0; the rest are written
+as they are (four channels). `app/src/patches/sprites.rs` draws the 32-bit case; 16 bits stays the game's.
+
 ## Where the time goes in a mission
 
 Sampled with `perf` in scripted missions on the real clock (2272 x 1166, 32-bit; Northland, Cultures 2, 8th Wonder,
@@ -413,8 +424,7 @@ Saga), shares of the processor time:
 
 - 30 to 50 %: one game function, the blitter that draws sprites with transparency, pixel by pixel in MMX
   (`0x4615b2` Northland, `0x459aaa` Cultures 2, `0x46534f` 8th Wonder, `0x464b77` Saga). Its MMX is translated to
-  vector instructions inline; what is left is the work itself. A replacement in Rust doing several pixels at once
-  (a hook per build) would be the next step **(open)**.
+  vector instructions inline; what is left is the work itself. Since replaced by ours ("The sprite blitter").
 - 23 to 32 %: the game's copies of whole pictures and map layers (`rep movsd`, run as the host's `memmove`).
 - 4 to 13 %: ours, comparing the picture with the one shown (to skip an unchanged one), converting and uploading.
 

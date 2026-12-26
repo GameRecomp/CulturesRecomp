@@ -10,6 +10,7 @@ mod fields;
 mod fixes;
 mod options;
 mod pictures;
+mod sprites;
 mod touch;
 mod tweaks;
 mod tweaks_table;
@@ -28,6 +29,7 @@ pub fn c2engine() {
     tweaks::register();
     zoom::register();
     touch::register();
+    sprites::register();
     fields::register();
 }
 

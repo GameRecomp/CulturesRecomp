@@ -39,7 +39,10 @@ sha256 = "e3ba0b2216f75fa2dd53e70974cab8c43dac52212462d89f0e22043bdcab4fde"
 variants = ["gog-en", "gog-de"]
 
 [binary.patch]
-hooks = [0x0040e4d5] # the wheel zoom, through the upscaling filter
+hooks = [
+    0x0040e4d5, # the wheel zoom, through the upscaling filter
+    0x00459aaa, # sprites with transparency (app/src/patches/sprites.rs)
+]
 code = [
     { at = 0x00427799, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
     { at = 0x004277bf, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
