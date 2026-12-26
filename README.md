@@ -68,13 +68,43 @@ switching (JSPI): current Chrome, Edge or Firefox.
 
 ## Playing
 
-| | |
+### Controls
+
+The games keep their own mouse and keyboard controls. The program adds:
+
+| Keyboard and mouse | |
 |-|-|
-| Settings menu | **F12**, the gamepad's Guide button (or Start + Back), or "Recomp Options" in the game's options |
-| Full screen | **Alt+Enter**, or in the menu |
+| Settings menu | **F12**, or "Recomp Options" in the game's options |
+| Full screen | **Alt+Enter** |
 | Screenshot (PNG) | **Print** or **F11** |
-| Gamepad | left stick: pointer; A/B: left/right click; right stick or pad: scroll; shoulders: wheel; Start: Escape |
-| Touch, pen | tap: click; drag: move the map; hold, then drag: draw a frame; hold and lift: right click; two fingers: move the map, pinch: mouse wheel. The pen also hovers, and draws a frame at once with its button held |
+| Scroll the map | arrow keys; in the four later games also dragging with the middle button |
+| Mouse wheel | Cultures 2 and Northland: zoom. 8th Wonder and the Saga: zoom out. Cultures 1: the perspective (its mission menu can set it to zoom) |
+
+| Touch | |
+|-|-|
+| Tap | left click |
+| Drag on the map | move the map; after a flick it glides on |
+| Drag elsewhere (window, list, minimap) | drag with the left button |
+| Hold (0.6 s), then drag | draw a selection frame |
+| Hold, then lift | right click |
+| Two fingers dragged | move the map |
+| Two fingers pinched | mouse wheel |
+| Tap on a text field | the system's on-screen keyboard |
+
+A pen works like a finger. It also moves the pointer without touching, and with its button held a drag draws a frame
+at once. "Touch gestures" in the settings turns holding and two-finger dragging off.
+
+| Gamepad | |
+|-|-|
+| Left stick | pointer |
+| A / B | left / right click |
+| X / Y | space / enter |
+| Right stick, d-pad | scroll (arrow keys) |
+| Shoulder buttons | mouse wheel |
+| Start | Escape |
+| Guide, or Start + Back | settings menu |
+
+### Settings
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
 widescreen), how the picture is scaled (pixel exact,
