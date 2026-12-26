@@ -177,6 +177,12 @@ impl Surface {
                         *o = palette[usize::from(p)];
                     }
                 }
+                (32, _) => {
+                    let source = bytes(start, 4 * width).as_chunks::<4>().0;
+                    for (o, p) in row.iter_mut().zip(source) {
+                        *o = u32::from_le_bytes(*p) & 0xff_ffff;
+                    }
+                }
                 _ => {
                     for (x, o) in row.iter_mut().enumerate() {
                         *o = self.rgb(palette, self.pixel(x as u32, y as u32));

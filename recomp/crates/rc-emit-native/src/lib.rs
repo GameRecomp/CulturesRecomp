@@ -603,6 +603,15 @@ impl<'a, 'b> Emitter<'a, 'b> {
                 let a = self.vexpr(a);
                 self.b.ins().bnot(a)
             }
+            // A shift by a fixed count (`psrlw mm1, 8`) needs no look at the count at run
+            // time.
+            E::Mmx(op, a, b) if constant(b).is_some() && fixed_shift(*op).is_some() => {
+                let (lane, way) = fixed_shift(*op).expect("a shift");
+                let count = constant(b).expect("a constant");
+                let a = self.vexpr(a);
+                let r = self.shift_by(a, count, lane, way);
+                self.cast(r, types::I64X2)
+            }
             E::Mmx(op, a, b) => {
                 let a = self.vexpr(a);
                 let b = self.vexpr(b);
@@ -710,6 +719,36 @@ impl<'a, 'b> Emitter<'a, 'b> {
         let amount = self.b.ins().ireduce(types::I32, count);
         let v = self.cast(a, t);
         self.b.ins().sshr(v, amount)
+    }
+
+    /// The lanes (`t`; the whole value for `I64`) of `a` shifted by the fixed `count`.
+    fn shift_by(&mut self, a: Value, count: u64, t: ir::Type, way: Way) -> Value {
+        let width = u64::from(t.lane_bits());
+        let count = match way {
+            Way::Signed => count.min(width - 1),
+            // From the lane's width on nothing is left.
+            _ if count >= width => {
+                let zero = self.b.ins().iconst(types::I64, 0);
+                return self.b.ins().scalar_to_vector(types::I64X2, zero);
+            }
+            _ => count,
+        };
+        let amount = self.b.ins().iconst(types::I32, count as i64);
+        let v = if t.is_vector() {
+            self.cast(a, t)
+        } else {
+            self.low(a)
+        };
+        let r = match way {
+            Way::Left => self.b.ins().ishl(v, amount),
+            Way::Right => self.b.ins().ushr(v, amount),
+            Way::Signed => self.b.ins().sshr(v, amount),
+        };
+        if t.is_vector() {
+            r
+        } else {
+            self.b.ins().scalar_to_vector(types::I64X2, r)
+        }
     }
 
     /// One MMX operation, as vector instructions on the low halves of 128-bit registers.
@@ -1342,6 +1381,39 @@ impl<'a, 'b> Emitter<'a, 'b> {
         } else {
             self.transfer(next, from);
         }
+    }
+}
+
+/// Which way an MMX shift goes.
+#[derive(Clone, Copy)]
+enum Way {
+    Left,
+    Right,
+    Signed,
+}
+
+/// For an MMX shift, its lanes and way.
+fn fixed_shift(op: rc_ir::MmxOp) -> Option<(ir::Type, Way)> {
+    use rc_ir::MmxOp as M;
+    Some(match op {
+        M::Psllw => (types::I16X8, Way::Left),
+        M::Pslld => (types::I32X4, Way::Left),
+        M::Psllq => (types::I64, Way::Left),
+        M::Psrlw => (types::I16X8, Way::Right),
+        M::Psrld => (types::I32X4, Way::Right),
+        M::Psrlq => (types::I64, Way::Right),
+        M::Psraw => (types::I16X8, Way::Signed),
+        M::Psrad => (types::I32X4, Way::Signed),
+        _ => return None,
+    })
+}
+
+/// The value of an expression that is a constant, widened or not.
+fn constant(e: &E) -> Option<u64> {
+    match e {
+        E::Const(_, v) => Some(*v),
+        E::Zext(_, a) => constant(a),
+        _ => None,
     }
 }
 
