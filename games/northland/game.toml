@@ -47,6 +47,7 @@ sha256 = "538fce0d3c60c981f8237c40a9fd8aa0572324416a93076e71ad30541973b56d"
 variants = ["gog-en", "gog-de", "gog-es"]
 
 [binary.patch]
+hooks = [0x0040e7dd] # the wheel zoom, through the upscaling filter
 code = [
     { at = 0x0042a99a, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
     { at = 0x0042a9c0, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
@@ -163,6 +164,11 @@ points = [
     0x004d71f2, # feature: multiplayer: these messages must arrive too
     0x004d9b67, # feature: multiplayer: the transfer thread rests between looks
     0x004ec285, # feature: tributes: the walk over them
+    0x004c0e66, # a text field is drawn: the on-screen keyboard
+    0x004c1845, # a text field is drawn: the on-screen keyboard
+    0x004d30b3, # a text field is drawn: the on-screen keyboard
+    0x004d31b2, # a text field is drawn: the on-screen keyboard
+    0x004d3e38, # a text field is drawn: the on-screen keyboard
 ]
 
 [[binary]]

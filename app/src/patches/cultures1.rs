@@ -344,6 +344,7 @@ unsafe extern "C" fn start(c: *mut Cpu) {
 
 /// The main loop: in a mission at a window size, follow the window.
 unsafe extern "C" fn mainloop(cpu: *mut Cpu) {
+    super::fields::tick();
     let c = &mut *cpu;
     let Some(b) = build(c.eip, |b| b.mainloop) else {
         return;

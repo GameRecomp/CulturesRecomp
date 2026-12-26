@@ -62,6 +62,7 @@ sha256 = "a712d51a339547b17f39c8a0a33cedffa5868a8d0ebb193b8a3093a7174c9801"
 variants = ["retail-de"]
 
 [binary.patch]
+hooks = [0x0040ee71] # the wheel zoom, through the upscaling filter
 code = [
     { at = 0x0042d97d, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
     { at = 0x0042d9a3, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
@@ -204,6 +205,11 @@ points = [
     0x004dcfd8, # feature: multiplayer: these messages must arrive too
     0x004df939, # feature: multiplayer: the transfer thread rests between looks
     0x004f2085, # feature: tributes: the walk over them
+    0x004c5e01, # a text field is drawn: the on-screen keyboard
+    0x004c67e0, # a text field is drawn: the on-screen keyboard
+    0x004d89af, # a text field is drawn: the on-screen keyboard
+    0x004d8aae, # a text field is drawn: the on-screen keyboard
+    0x004d9734, # a text field is drawn: the on-screen keyboard
 ]
 
 [[binary]]

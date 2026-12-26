@@ -147,7 +147,7 @@ impl Script {
                 "shot" => *shot = Some(rest),
                 // The settings menu, as F12 opens it (RC_UI_SCRIPT drives it).
                 "menu" => {
-                    rc_platform::menu::open();
+                    rc_platform::request_menu();
                 }
                 "wait" if !rest.is_empty() => {
                     self.wait = Some(rest);

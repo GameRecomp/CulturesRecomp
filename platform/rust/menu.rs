@@ -2,6 +2,7 @@
 //! The settings menu: opened over the running game (which waits meanwhile) with F12, Start and
 //! Back on a gamepad, or a tap with three fingers; also shown by the start menu.
 
+use crate::scale::Filter;
 use crate::settings::{self, Display};
 use crate::tweaks;
 use crate::ui::{self, egui, tr};
@@ -12,7 +13,8 @@ pub enum Choice {
     None,
     /// Leave the menu.
     Back,
-    Keyboard,
+    /// End the game and show the start screen again.
+    Launcher,
     Quit,
 }
 
@@ -24,6 +26,19 @@ fn resolution_label(d: &Display) -> String {
         // Only from the environment or the file ("off").
         0 => "-".to_string(),
         w => format!("{w} × {}", d.game_h),
+    }
+}
+
+fn filter_label(f: Filter) -> &'static str {
+    match f {
+        Filter::Sharp => tr("Pixel exact", "Pixelgenau"),
+        Filter::Smooth => tr("Smooth", "Weich"),
+        Filter::Bicubic => "Bicubic",
+        Filter::Lanczos => "Lanczos",
+        Filter::Xbr => "xBR",
+        Filter::Fsr => "AMD FSR 1.0",
+        Filter::Scanlines => "Scanlines",
+        Filter::Crt => "CRT",
     }
 }
 
@@ -94,6 +109,7 @@ fn tweak_rows(ui: &mut egui::Ui) {
         "Gilt ab dem nächsten Start. „Original“ oder eine Zahl unter der des Spiels lässt es, wie es ist.",
     ));
     egui::ScrollArea::vertical()
+        .auto_shrink([false, true])
         .max_height((ui.ctx().content_rect().height() - 300.0).max(160.0))
         .show(ui, |ui| {
             ui.strong(tr("Limits", "Limits"));
@@ -193,14 +209,15 @@ fn display_rows(ui: &mut egui::Ui) {
             ui.end_row();
 
             ui.label(tr("Scaling", "Skalierung"));
-            ui.horizontal(|ui| {
-                let mut smooth = d.smooth;
-                ui.selectable_value(&mut smooth, false, tr("Pixel exact", "Pixelgenau"));
-                ui.selectable_value(&mut smooth, true, tr("Smooth", "Weich"));
-                if smooth != d.smooth {
-                    (d.smooth, d.pixel_art) = (smooth, false);
-                }
-            });
+            egui::ComboBox::from_id_salt("filter")
+                .selected_text(filter_label(d.filter))
+                .width(220.0)
+                .height(460.0)
+                .show_ui(ui, |ui| {
+                    for f in Filter::ALL.into_iter().filter(|f| f.offered()) {
+                        ui.selectable_value(&mut d.filter, f, filter_label(f));
+                    }
+                });
             ui.end_row();
 
             ui.label(tr("Frames per second", "Bilder pro Sekunde"));
@@ -232,7 +249,7 @@ fn display_rows(ui: &mut egui::Ui) {
                         0,
                         tr("Like the picture", "Wie das Bild"),
                     );
-                    for n in 1..=4 {
+                    for n in 1..=crate::video::largest_pointer() {
                         ui.selectable_value(&mut d.cursor_size, n, format!("{n}×"));
                     }
                 });
@@ -278,11 +295,13 @@ fn contents(ctx: &egui::Context) -> Choice {
                 if ui.button(tr("Continue", "Weiter")).clicked() {
                     choice = Choice::Back;
                 }
-                if ui
-                    .button(tr("On-screen keyboard", "Bildschirmtastatur"))
-                    .clicked()
+                // A phone's program cannot start itself again.
+                if !cfg!(target_os = "android")
+                    && ui
+                        .button(tr("Back to launcher", "Zurück zum Launcher"))
+                        .clicked()
                 {
-                    choice = Choice::Keyboard;
+                    choice = Choice::Launcher;
                 }
                 if ui.button(tr("Quit game", "Spiel beenden")).clicked() {
                     choice = Choice::Quit;

@@ -5,8 +5,10 @@
 //! For scripted tests `RC_UI_SCRIPT` names a file of lines `N click X Y`, `N key escape|enter`
 //! and `N shot PATH`, N counting the screen's frames.
 
+use crate::words;
 use std::collections::HashMap;
 use std::ffi::CStr;
+use std::sync::OnceLock;
 
 use egui::{Color32, Pos2, RawInput, Rect, TextureId, Vec2};
 use sdl3_sys::everything::*;
@@ -36,18 +38,40 @@ pub fn languages() -> Vec<String> {
     out
 }
 
-/// German where the system prefers it, else English.
-pub fn german() -> bool {
-    languages().first().is_some_and(|l| l == "de")
+/// The running game's language, once one runs.
+static GAME_LANGUAGE: OnceLock<String> = OnceLock::new();
+
+/// Speak the language of the game from now on ("de", "es", ...).
+pub fn speak(code: &str) {
+    let _ = GAME_LANGUAGE.set(code.to_string());
 }
 
-/// The text for the user's language.
+/// The language spoken: the running game's, else the one the system prefers.
+fn language() -> &'static str {
+    static SYSTEM: OnceLock<String> = OnceLock::new();
+    GAME_LANGUAGE.get().unwrap_or_else(|| {
+        SYSTEM.get_or_init(|| languages().into_iter().next().unwrap_or_default())
+    })
+}
+
+pub fn german() -> bool {
+    language() == "de"
+}
+
+/// The text in the language spoken; `english` also where there is no word for it.
 pub fn tr(english: &'static str, deutsch: &'static str) -> &'static str {
-    if german() {
-        deutsch
-    } else {
-        english
-    }
+    let column = match language() {
+        "de" => return deutsch,
+        "es" => 1,
+        "fr" => 2,
+        "it" => 3,
+        "pl" => 4,
+        _ => return english,
+    };
+    words::WORDS
+        .iter()
+        .find(|row| row[0] == english)
+        .map_or(english, |row| row[column])
 }
 
 struct Screen {

@@ -2,6 +2,7 @@
 //! How the game is shown and played: the settings, from `config.json` in the user directory and
 //! from the environment.
 
+use crate::scale::Filter;
 use crate::state::Global;
 use std::path::{Path, PathBuf};
 
@@ -12,8 +13,8 @@ pub struct Display {
     /// 0: as large as fits, keeping the aspect ratio; 1 to 8: exactly that many host pixels per
     /// pixel of the frame.
     pub scale: i32,
-    /// Filter when scaling, instead of sharp pixels.
-    pub smooth: bool,
+    /// How the picture is enlarged.
+    pub filter: Filter,
     /// The whole screen, without a border.
     pub fullscreen: bool,
     /// A resolution of the user's choosing for the game, beyond those it knows; 0 x 0 for none,
@@ -26,8 +27,6 @@ pub struct Display {
     pub game_scale: i32,
     /// The mouse pointer is the system's, not one the game draws.
     pub hardware_cursor: bool,
-    /// Only the sharp "pixel art" filter between sharp and smooth (with `smooth`).
-    pub pixel_art: bool,
     /// A gamepad moves the pointer and clicks.
     pub gamepad: bool,
     /// A long press is a right click, and two fingers dragged scroll the map.
@@ -46,14 +45,13 @@ impl Default for Display {
     fn default() -> Self {
         Display {
             scale: 0,
-            smooth: false,
+            filter: Filter::Sharp,
             fullscreen: false,
             game_w: 0,
             game_h: 0,
             max_fps: 0,
             game_scale: 10,
             hardware_cursor: true,
-            pixel_art: false,
             gamepad: true,
             touch_gestures: true,
             overlay: 0,
@@ -98,10 +96,7 @@ pub fn set(d: &mut Display, key: &str, value: &str) {
                 d.scale = 0;
             }
         }
-        "pixels" => {
-            d.smooth = value == "smooth" || value == "pixelart";
-            d.pixel_art = value == "pixelart";
-        }
+        "pixels" => d.filter = Filter::by_name(value).unwrap_or_default(),
         "fullscreen" => d.fullscreen = yes(value),
         "fps" => {
             d.max_fps = number(value);

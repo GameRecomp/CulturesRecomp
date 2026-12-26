@@ -42,7 +42,7 @@ jobs:
             exit
           fi
           mkdir "$dir"
-          cp README.md LICENSE CHANGELOG.md "$dir/"
+          cp README.md LICENSE THIRD-PARTY.md CHANGELOG.md "$dir/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/dist/cultures.exe "$dir/"
             7z a "$dir.zip" "$dir"

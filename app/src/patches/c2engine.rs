@@ -85,6 +85,7 @@ fn past_the_start(state: u32) {
 unsafe extern "C" fn follow(c: *mut Cpu) {
     let app = (*c).r[ECX];
     past_the_start(mem::ld32(app));
+    super::fields::tick();
     let used = (mem::ld32(app + CURRENT), mem::ld32(app + CURRENT + 4));
     let wanted = rc_platform::game_size().filter(|&(w, h)| {
         // Nothing to follow before the game has a size of its own.

@@ -81,6 +81,7 @@ points = [
     0x0047398f, # options: the factory goes on after adding it
     0x0043daa0, # recomp button: the mission window hears a command
     0x0043d57c, # recomp button: a page entry's text was fetched
+    0x00479599, # a text field is drawn: the on-screen keyboard
 ]
 
 [[binary]]

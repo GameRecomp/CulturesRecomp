@@ -47,6 +47,7 @@ sha256 = "7ea1ff9d9cac9a2df1155379a0b314586a538cc5433430d48c34aa3b0188edb4"
 variants = ["gog-en", "gog-de"]
 
 [binary.patch]
+hooks = [0x0040eefa] # the wheel zoom, through the upscaling filter
 code = [
     { at = 0x0042d912, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
     { at = 0x0042d938, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
@@ -189,6 +190,11 @@ points = [
     0x004dd790, # feature: multiplayer: these messages must arrive too
     0x004e010d, # feature: multiplayer: the transfer thread rests between looks
     0x004f2896, # feature: tributes: the walk over them
+    0x004c72e7, # a text field is drawn: the on-screen keyboard
+    0x004c7cbe, # a text field is drawn: the on-screen keyboard
+    0x004d96d8, # a text field is drawn: the on-screen keyboard
+    0x004d97ce, # a text field is drawn: the on-screen keyboard
+    0x004da48b, # a text field is drawn: the on-screen keyboard
 ]
 
 [[binary]]
@@ -201,6 +207,7 @@ sha256 = "5d0c5751ab2a8f18ad2a9c428e08301d8ad965b5217bee854751b3a1fc7f49fc"
 variants = ["gog-es"]
 
 [binary.patch]
+hooks = [0x0040e87e] # the wheel zoom, through the upscaling filter
 code = [
     { at = 0x0042d0db, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
     { at = 0x0042d101, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good
@@ -343,6 +350,11 @@ points = [
     0x004db680, # feature: multiplayer: these messages must arrive too
     0x004ddfdb, # feature: multiplayer: the transfer thread rests between looks
     0x004f0705, # feature: tributes: the walk over them
+    0x004c547d, # a text field is drawn: the on-screen keyboard
+    0x004c5e5c, # a text field is drawn: the on-screen keyboard
+    0x004d763c, # a text field is drawn: the on-screen keyboard
+    0x004d773b, # a text field is drawn: the on-screen keyboard
+    0x004d83c1, # a text field is drawn: the on-screen keyboard
 ]
 
 [[binary]]

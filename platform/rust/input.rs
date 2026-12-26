@@ -144,25 +144,29 @@ fn text_start() {
     }
 }
 
-/// Text is being typed into a field at (x, y, width, height) in frame pixels, or no longer
-/// (`None`): the host may show its on-screen keyboard. A keyboard the user put away comes back
-/// when the field is tapped. Typed text comes as keys either way.
+/// Text can be typed into a field at (x, y, width, height) in frame pixels, or no longer
+/// (`None`): a tap on the field opens the system's on-screen keyboard. Typed text comes as keys
+/// either way.
 pub fn text_input(field: Option<(i32, i32, i32, i32)>) {
     INPUT.get().text = field;
-    if field.is_some() {
-        text_start();
+    let v = video();
+    if v.window.is_null() {
         return;
     }
-    let v = video();
     // SAFETY: our window.
     unsafe {
-        if !v.window.is_null() && SDL_TextInputActive(v.window) {
-            SDL_StopTextInput(v.window);
+        if SDL_TextInputActive(v.window) {
+            match field {
+                Some(_) => text_start(),
+                None => {
+                    SDL_StopTextInput(v.window);
+                }
+            }
         }
     }
 }
 
-/// A press on the field brings back a keyboard the user put away.
+/// A press on the field opens the keyboard.
 fn text_pressed(x: i32, y: i32) {
     let v = video();
     let Some((fx, fy, w, h)) = INPUT.get().text else {
@@ -757,20 +761,17 @@ pub fn request_menu() {
 fn open_menu() -> Option<Event> {
     use crate::menu::{self, Choice};
     match menu::open() {
+        Choice::Launcher => {
+            crate::host::restart_at_exit();
+            Some(Event {
+                kind: EV_QUIT,
+                ..Event::default()
+            })
+        }
         Choice::Quit => Some(Event {
             kind: EV_QUIT,
             ..Event::default()
         }),
-        Choice::Keyboard => {
-            let v = video();
-            // SAFETY: our window.
-            unsafe {
-                if !v.window.is_null() {
-                    SDL_StartTextInput(v.window);
-                }
-            }
-            None
-        }
         _ => None,
     }
 }

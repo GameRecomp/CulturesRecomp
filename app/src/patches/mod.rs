@@ -6,11 +6,13 @@
 mod button;
 mod c2engine;
 mod cultures1;
+mod fields;
 mod fixes;
 mod options;
 mod pictures;
 mod tweaks;
 mod tweaks_table;
+mod zoom;
 
 pub use button::set_language;
 
@@ -23,6 +25,8 @@ pub fn c2engine() {
     button::register();
     fixes::register();
     tweaks::register();
+    zoom::register();
+    fields::register();
 }
 
 pub fn cultures1() {
@@ -30,4 +34,5 @@ pub fn cultures1() {
     cultures1::cursor();
     options::cultures1();
     button::register_cultures1();
+    fields::register_cultures1();
 }

@@ -5,6 +5,7 @@
 
 use rc_runtime::timing::{self, Part};
 
+use crate::scale::{self, Filter, Source};
 use crate::settings::Display;
 use crate::state::Global;
 use crate::ui::tr;
@@ -13,6 +14,7 @@ use sdl3_sys::everything::*;
 use std::ffi::{CStr, CString};
 use std::path::PathBuf;
 use std::ptr::null_mut;
+use std::sync::OnceLock;
 
 struct Cursor {
     pixels: Vec<u32>,
@@ -50,6 +52,12 @@ pub(crate) struct Video {
     /// Frames shown since the time `.0` (ms), and the lines shown, made for the period before.
     counted: (u64, u32),
     lines: Vec<CString>,
+    /// When the canvas was last fitted to the page (a browser).
+    sized: u64,
+    /// A filter's enlargement of the frame: the pixels, their texture and its size.
+    enlarged: Vec<u32>,
+    big: *mut SDL_Texture,
+    big_size: (usize, usize),
 }
 
 /// The part of the frame shown (`rows` cut off above and below) in a box of the proportions
@@ -141,6 +149,10 @@ pub(crate) fn video() -> &'static mut Video {
         bars: 0,
         counted: (0, 0),
         lines: Vec::new(),
+        sized: 0,
+        enlarged: Vec::new(),
+        big: null_mut(),
+        big_size: (0, 0),
     })
 }
 
@@ -169,9 +181,8 @@ impl Video {
         if self.texture.is_null() {
             return true;
         }
-        let filter = if self.display.smooth && self.display.pixel_art {
-            SDL_SCALEMODE_PIXELART
-        } else if self.display.smooth {
+        // The other filters enlarge the picture themselves, to the pixels it is shown on.
+        let filter = if self.display.filter == Filter::Smooth {
             SDL_SCALEMODE_LINEAR
         } else {
             SDL_SCALEMODE_NEAREST
@@ -202,6 +213,38 @@ impl Video {
         let s = fitting_scale(self.display.scale, w, h);
         // SAFETY: our window.
         unsafe { SDL_SetWindowSize(self.window, w * s, h * s) };
+    }
+
+    /// In a browser the canvas is as large as the frame, and the page scales it. A filter of
+    /// our own has to draw the pixels seen, so for one the canvas is as large as the frame is
+    /// shown on the page.
+    fn size_canvas(&mut self) {
+        #[cfg(target_os = "emscripten")]
+        {
+            if self.window.is_null() {
+                return;
+            }
+            let (w, h) = self.frame;
+            let mut size = (w, h);
+            if !self.display.filter.by_card() {
+                let (pw, ph) = crate::host::web::page_size();
+                let k = (f64::from(pw) / f64::from(w)).min(f64::from(ph) / f64::from(h));
+                if k > 1.0 {
+                    size = (
+                        (f64::from(w) * k).round() as i32,
+                        (f64::from(h) * k).round() as i32,
+                    );
+                }
+            }
+            let (mut cw, mut ch) = (0, 0);
+            // SAFETY: our window.
+            unsafe {
+                SDL_GetWindowSize(self.window, &mut cw, &mut ch);
+                if (cw, ch) != size {
+                    SDL_SetWindowSize(self.window, size.0, size.1);
+                }
+            }
+        }
     }
 
     fn make_texture(&mut self) -> bool {
@@ -254,10 +297,11 @@ impl Video {
     /// Points per pixel of the program's cursor: the chosen size, or the frame's.
     fn cursor_scale(&self) -> (f32, f32) {
         let (points, density) = self.shown_scale();
-        match self.display.cursor_size {
-            0 => (points, density),
-            n => (f32::from(n.min(4)), density),
-        }
+        let wanted = match self.display.cursor_size {
+            0 => points,
+            n => f32::from(n.min(4)),
+        };
+        (wanted.min(f32::from(largest_pointer())), density)
     }
 
     fn apply_cursor(&mut self) {
@@ -317,9 +361,28 @@ impl Video {
             if source.is_null() {
                 return null_mut();
             }
-            let scaled = |w, h| {
+            // Enlarged, its edges are redrawn smooth (xBR).
+            let original = Source {
+                pixels: &self.cursor.pixels,
+                stride: cw as usize,
+                width: cw as usize,
+                height: ch as usize,
+            };
+            let scaled = |w: i32, h: i32| {
                 if (w, h) == (cw, ch) {
                     SDL_DuplicateSurface(source)
+                } else if w > cw && w <= 512 && h <= 512 {
+                    let mut pixels = scale::pointer(original, w as usize, h as usize);
+                    let view = SDL_CreateSurfaceFrom(
+                        w,
+                        h,
+                        SDL_PIXELFORMAT_ARGB8888,
+                        pixels.as_mut_ptr().cast(),
+                        w * 4,
+                    );
+                    let own = SDL_DuplicateSurface(view);
+                    SDL_DestroySurface(view);
+                    own
                 } else {
                     SDL_ScaleSurface(source, w, h, SDL_SCALEMODE_NEAREST)
                 }
@@ -360,6 +423,33 @@ impl Video {
         if (self.cursor.size.0 as f32 * points).round() as i32 != self.cursor.made_width {
             self.apply_cursor();
         }
+    }
+}
+
+/// The largest size of the game's pointer the system shows properly, in points per pixel.
+/// X11 has trouble with large hardware pointers; with the Vulkan renderer they are offered.
+pub fn largest_pointer() -> u8 {
+    let v = video();
+    // SAFETY: SDL's names, or null.
+    let (driver, renderer) = unsafe {
+        let name = |p: *const std::ffi::c_char| {
+            if p.is_null() {
+                ""
+            } else {
+                CStr::from_ptr(p).to_str().unwrap_or("")
+            }
+        };
+        let renderer = if v.renderer.is_null() {
+            ""
+        } else {
+            name(SDL_GetRendererName(v.renderer))
+        };
+        (name(SDL_GetCurrentVideoDriver()), renderer)
+    };
+    if driver == "x11" && renderer != "vulkan" {
+        2
+    } else {
+        4
     }
 }
 
@@ -487,6 +577,14 @@ pub fn window(width: i32, height: i32) -> bool {
         }
         let v = video();
         // SAFETY: SDL creates the window and renderer.
+        // A check of the renderers asks for a window of its own size.
+        let size = std::env::var("RC_OUTPUT_SIZE")
+            .ok()
+            .and_then(|s| {
+                let (w, h) = s.split_once('x')?;
+                Some((w.parse().ok()?, h.parse().ok()?))
+            })
+            .unwrap_or(size);
         unsafe {
             if !SDL_CreateWindowAndRenderer(
                 v.full_title().as_ptr(),
@@ -515,9 +613,7 @@ pub fn window(width: i32, height: i32) -> bool {
         return true;
     }
     if web {
-        // The canvas follows the frame; the page scales it.
-        // SAFETY: our window.
-        unsafe { SDL_SetWindowSize(v.window, width, height) };
+        v.size_canvas();
     } else if v.display.scale > 0 && v.display.game_w >= 0 {
         // A new resolution: at a set scale the window follows it (unless the resolution
         // follows the window).
@@ -566,6 +662,7 @@ pub fn display(d: &Display) {
     if resize {
         v.size_window();
     }
+    v.size_canvas();
 }
 
 /// The display settings in effect (Alt+Enter changes full screen).
@@ -745,7 +842,11 @@ impl Video {
     ///
     /// # Safety
     /// The renderer and the texture exist.
-    unsafe fn copy_view(&self) {
+    unsafe fn copy_view(&mut self) {
+        // SAFETY: the caller's.
+        if unsafe { self.copy_filtered() } {
+            return;
+        }
         let part = SDL_FRect {
             x: 0.0,
             y: self.view.rows as f32,
@@ -758,6 +859,112 @@ impl Video {
 }
 
 impl Video {
+    /// With a filter of our own: enlarge the view to the pixels it is shown on, and copy those.
+    /// False where the graphics card scales by itself.
+    ///
+    /// # Safety
+    /// The renderer and the texture exist.
+    unsafe fn copy_filtered(&mut self) -> bool {
+        let filter = self.display.filter;
+        if filter.by_card() {
+            return false;
+        }
+        let mut r = SDL_FRect::default();
+        // SAFETY: the caller's renderer and a rectangle to fill.
+        if !unsafe { SDL_GetRenderLogicalPresentationRect(self.renderer, &mut r) } {
+            return false;
+        }
+        let (w, h) = (
+            self.frame.0 as usize,
+            (self.frame.1 - 2 * self.view.rows) as usize,
+        );
+        let (dw, dh) = (r.w.round() as usize, r.h.round() as usize);
+        let lines = matches!(filter, Filter::Scanlines | Filter::Crt);
+        // Nothing to enlarge (lines and the screen's mask are still drawn), or no window yet.
+        if (dw <= w && dh <= h && !lines) || dw == 0 || dh == 0 || dw > 8192 || dh > 8192 {
+            return false;
+        }
+        let first = self.view.rows as usize * w;
+        if self.last.len() < first + w * h {
+            return false;
+        }
+        if self.big_size != (dw, dh) || self.big.is_null() {
+            // SAFETY: our texture, replaced.
+            unsafe {
+                if !self.big.is_null() {
+                    SDL_DestroyTexture(self.big);
+                }
+                self.big = SDL_CreateTexture(
+                    self.renderer,
+                    SDL_PIXELFORMAT_XRGB8888,
+                    SDL_TEXTUREACCESS_STREAMING,
+                    dw as i32,
+                    dh as i32,
+                );
+                if self.big.is_null() {
+                    return false;
+                }
+                SDL_SetTextureScaleMode(self.big, SDL_SCALEMODE_NEAREST);
+            }
+            self.big_size = (dw, dh);
+            self.enlarged = vec![0; dw * dh];
+        }
+        let source = Source {
+            pixels: &self.last[first..first + w * h],
+            stride: w,
+            width: w,
+            height: h,
+        };
+        scale::scale(filter, source, &mut self.enlarged, dw, dh);
+        // SAFETY: our texture of dw x dh pixels, and that many.
+        unsafe {
+            SDL_UpdateTexture(
+                self.big,
+                std::ptr::null(),
+                self.enlarged.as_ptr().cast(),
+                dw as i32 * 4,
+            );
+            SDL_RenderTexture(self.renderer, self.big, std::ptr::null(), std::ptr::null());
+        }
+        true
+    }
+
+    /// `RC_OUTPUT_SHOT=path.bmp` (with `RC_OUTPUT_SIZE=WxH` for the window): the window's picture as the renderer made it, of the last
+    /// frame presented (for checking renderers).
+    ///
+    /// # Safety
+    /// The renderer exists and has not presented the frame yet.
+    unsafe fn output_shot(&self) {
+        static WANTED: OnceLock<Option<CString>> = OnceLock::new();
+        let wanted = WANTED.get_or_init(|| {
+            std::env::var("RC_OUTPUT_SHOT")
+                .ok()
+                .and_then(|p| CString::new(p).ok())
+        });
+        let Some(path) = wanted else {
+            return;
+        };
+        // SAFETY: the caller's renderer; the surface is ours to free.
+        unsafe {
+            SDL_SetRenderLogicalPresentation(
+                self.renderer,
+                0,
+                0,
+                SDL_LOGICAL_PRESENTATION_DISABLED,
+            );
+            let s = SDL_RenderReadPixels(self.renderer, std::ptr::null());
+            if s.is_null() || !SDL_SaveBMP(s, path.as_ptr()) {
+                eprintln!("RC_OUTPUT_SHOT: {}", error());
+            } else {
+                static ONCE: std::sync::Once = std::sync::Once::new();
+                let renderer = CStr::from_ptr(SDL_GetRendererName(self.renderer));
+                ONCE.call_once(|| eprintln!("output shot by {}", renderer.to_string_lossy()));
+            }
+            SDL_DestroySurface(s);
+        }
+        self.apply_presentation();
+    }
+
     /// Count a frame shown; twice a second, the lines for the period that ends.
     fn count_frame(&mut self) {
         // SAFETY: no requirements.
@@ -830,6 +1037,14 @@ fn show_kept(width: i32, height: i32) {
         return;
     }
     timing::set_on(v.display.overlay > 1);
+    if cfg!(target_os = "emscripten") && !v.display.filter.by_card() {
+        // SAFETY: no requirements.
+        let now = unsafe { SDL_GetTicks() };
+        if now - v.sized >= 500 {
+            v.sized = now;
+            v.size_canvas();
+        }
+    }
     // SAFETY: our texture of the frame's size, and that many pixels.
     timing::within(Part::Present, || unsafe {
         v.choose_view();
@@ -846,6 +1061,7 @@ fn show_kept(width: i32, height: i32) {
             v.count_frame();
             v.draw_overlay();
         }
+        v.output_shot();
     });
     // SAFETY: our renderer.
     timing::within(Part::Graphics, || unsafe {

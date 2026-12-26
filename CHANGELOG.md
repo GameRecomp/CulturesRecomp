@@ -27,7 +27,16 @@ your own copy. Nothing of the games is included or downloaded.
 - Games can be prepared to ship with the program (`cultures add PATH --into DIR`); those cannot be removed.
 - The same in the browser: the game is added and translated on your machine; nothing is uploaded.
 - Settings menu in the game (F12, gamepad Guide, three-finger tap): full screen, resolution and widescreen,
-  scaling (pixel exact or smooth), frame limit, mouse pointer, gamepad, touch gestures.
+  scaling, frame limit, mouse pointer, gamepad, touch gestures, and a way back to the start screen. It speaks the
+  running game's language (English, German, Spanish, French, Italian, Polish).
+- Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0 (not in the browser), scanlines, CRT.
+  They are computed on the processor, so every renderer shows the same picture; in Cultures 2 and Northland the
+  wheel zoom goes through them too (8th Wonder and the Saga only zoom out). The enlarged pointer is smoothed. Under
+  X11 the pointer can be 3x and 4x only with the Vulkan renderer. Run in scripts: all filters in all five games
+  (OpenGL), pixel-identical output from the software, OpenGL, OpenGL ES, Vulkan and SDL GPU renderers, and the Saga
+  with xBR and FSR in Firefox.
+- A tap on a text field (name, host address, chat) opens the system's on-screen keyboard (Cultures 1: the English
+  version only). Not tried on a touch device.
 - Gamepad and touch control.
 - The games' own graphics options show the level of detail only; the rest is in the settings menu.
 - Cultures 2, Northland, 8th Wonder and the Saga: six faults of the originals and the multiplayer music and map

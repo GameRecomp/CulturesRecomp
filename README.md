@@ -77,11 +77,13 @@ switching (JSPI): current Chrome, Edge or Firefox.
 | Touch | tap: click; long press: right click; two fingers: scroll the map, pinch: zoom |
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
-widescreen), how the picture is scaled (pixel exact or smooth), a frame limit and the mouse
+widescreen), how the picture is scaled (pixel exact,
+smooth, bicubic, Lanczos, xBR, FSR, scanlines, CRT), a frame limit and the mouse
 pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
 Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it.
 
-Faults of the original games that the program corrects are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md).
+Faults of the original games that the program corrects are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md);
+code of others is named in [THIRD-PARTY.md](THIRD-PARTY.md).
 The settings' tab "Limits and comfort" raises the games' limits and adds conveniences; all of it is off until chosen.
 
 ## State

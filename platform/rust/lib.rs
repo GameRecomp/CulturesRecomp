@@ -9,12 +9,14 @@ pub mod audio;
 pub mod host;
 mod input;
 pub mod menu;
+pub mod scale;
 pub mod settings;
 mod state;
 pub mod text;
 pub mod tweaks;
 pub mod ui;
 mod video;
+mod words;
 
 pub use input::{poll, request_menu, text_input};
 pub use settings::{display_load, display_store, game_size, Display};

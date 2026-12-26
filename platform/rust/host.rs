@@ -12,6 +12,35 @@ fn path(p: *const std::ffi::c_char) -> Option<PathBuf> {
         .then(|| PathBuf::from(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()))
 }
 
+/// When the program ends, start it again without arguments: at the start screen. In a browser,
+/// load the page again (now).
+pub fn restart_at_exit() {
+    #[cfg(target_os = "emscripten")]
+    web::reload();
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        extern "C" fn again() {
+            // An AppImage is started through its file, whose mount ends with this program.
+            let program = std::env::var_os("APPIMAGE")
+                .map(PathBuf::from)
+                .or_else(|| std::env::current_exe().ok());
+            if let Some(program) = program {
+                if let Err(e) = std::process::Command::new(&program).spawn() {
+                    eprintln!("{}: {e}", program.display());
+                }
+            }
+        }
+        extern "C" {
+            fn atexit(f: extern "C" fn()) -> std::ffi::c_int;
+        }
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        // SAFETY: a function of ours that stays.
+        ONCE.call_once(|| unsafe {
+            atexit(again);
+        });
+    }
+}
+
 /// The directory the program's executable is in.
 pub fn base_dir() -> Option<PathBuf> {
     // SAFETY: no requirements.
@@ -168,6 +197,11 @@ pub mod web {
             ask(c"Math.floor(window.innerWidth * (window.devicePixelRatio || 1))"),
             ask(c"Math.floor(window.innerHeight * (window.devicePixelRatio || 1))"),
         )
+    }
+
+    pub fn reload() {
+        // SAFETY: a script.
+        unsafe { emscripten_run_script(c"location.reload()".as_ptr()) };
     }
 
     /// Hand a file of the program's to the browser as a download.

@@ -145,6 +145,7 @@ pub fn run(run: Run) -> Result<i32, String> {
         .or_else(|| id.variant.rsplit('-').next())
         .unwrap_or("en");
     crate::patches::set_language(code);
+    rc_platform::ui::speak(code);
     let _ = GAME.set(game);
     let _ = LANGUAGE.set(language);
     let version = env!("CARGO_PKG_VERSION");
