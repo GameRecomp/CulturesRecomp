@@ -45,13 +45,13 @@ your own copy. Nothing of the games is included or downloaded.
   scaling, frame limit, mouse pointer, gamepad, touch gestures, and a way back to the start screen. It speaks the
   running game's language (English, German, Spanish, French, Italian, Polish).
 - Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0, scanlines, CRT. They are shaders on the
-  graphics card, with SDL's OpenGL and OpenGL ES renderers (asked for on every system; without one only pixel exact
-  and smooth are offered), and they differ from the earlier processor versions by at most a few levels in rare
-  pixels. The wheel zoom goes through them too in the
-  four later games. FSR is offered in the browser again. The
-  enlarged pointer is smoothed; under X11 it can be 3x and 4x only with the Vulkan renderer. Run in scripts in all
-  five games (OpenGL, OpenGL ES) and the Saga in Firefox; not on a graphics card outside a virtual machine, nor on
-  Windows, macOS or Android.
+  graphics card: with OpenGL (asked for first on every system), OpenGL ES and a browser's WebGL, and with Vulkan,
+  Metal and Direct3D 12 through SDL's `gpu` renderer (`SDL_RENDER_DRIVER=vulkan`, `metal`, `direct3d12`). Direct3D
+  needs Microsoft's `dxc` when the program is built (a Windows SDK has it). Without a graphics card only pixel exact
+  and smooth are offered. The wheel zoom of the four later games goes through them too. FSR is offered in the browser
+  again. The enlarged pointer is smoothed; under X11 it can be 3x and 4x only with Vulkan. Run in scripts in a
+  virtual machine: OpenGL and OpenGL ES, Vulkan (every filter pixel-identical to OpenGL), and the Saga in Firefox.
+  Metal and Direct3D have not been run, nor any of it on a real graphics card or on Android.
 - Android: the app failed to start with "cannot locate symbol __clear_cache". Fixed in the code; not yet run on a
   device.
 - Cultures 2, Northland, 8th Wonder and the Saga draw in 32-bit colour (`-- -gfx_screen_depth:16` for the old way).

@@ -7,6 +7,9 @@
 
 pub mod audio;
 mod gpu;
+mod gpu_gl;
+#[cfg(not(target_os = "emscripten"))]
+mod gpu_sdl;
 pub mod host;
 mod input;
 pub mod menu;

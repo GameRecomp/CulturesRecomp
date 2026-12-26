@@ -381,7 +381,11 @@ bytes (Saga, 8th Wonder) or `0xB88` (Northland, Cultures 2).
 
 - Filters are shaders (`platform/rust/shaders/`, `gpu.rs`): the frame goes into a texture of ours, one or two passes
   draw into a texture of the renderer's (or one read back, for the wheel zoom), with the OpenGL context of SDL's
-  `opengl` or `opengles2` renderer. SDL's GLES2 renderer enables its position attribute once and counts on it: a pass
+  `opengl` or `opengles2` renderer. With the `gpu` renderer (Vulkan, Metal, Direct3D 12) the same GLSL, translated by
+  `platform/build.rs` (naga; DXIL with Microsoft's `dxc`), replaces the renderer's fragment shader while it copies a
+  texture (`SDL_GPURenderState`, `gpu_sdl.rs`); SDL's own `vulkan`, `direct3d*` and `metal` renderers take no
+  shaders, so a request for one is served by `gpu` on that interface. SDL puts the texture and sampler at set 2 (both
+  binding 0) and uniforms at set 3 in SPIR-V, `t0/s0 space2`, `b0 space3` in HLSL, slot 0 each in Metal. SDL's GLES2 renderer enables its position attribute once and counts on it: a pass
   must leave it as it found it (the screen went black otherwise). Against the processor versions they replaced, on a
   game picture: at most 1 of 255 (FSR 3), xBR 0.04 % of pixels more at exactly twice the size (points on the edge
   lines). A frame of 480x320 enlarged and read back took 0.5 to 2 ms in a virtual machine.

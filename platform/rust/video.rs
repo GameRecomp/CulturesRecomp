@@ -443,7 +443,7 @@ pub fn largest_pointer() -> u8 {
         };
         (name(SDL_GetCurrentVideoDriver()), renderer)
     };
-    if driver == "x11" && renderer != "vulkan" {
+    if driver == "x11" && !on_vulkan(renderer) {
         2
     } else {
         4
@@ -583,11 +583,7 @@ pub fn window(width: i32, height: i32) -> bool {
             })
             .unwrap_or(size);
         unsafe {
-            // The filters run on the graphics card with OpenGL (SDL_RENDER_DRIVER overrides).
-            SDL_SetHint(
-                SDL_HINT_RENDER_DRIVER,
-                c"opengl,opengles2,software".as_ptr(),
-            );
+            choose_renderer();
             if !SDL_CreateWindowAndRenderer(
                 v.full_title().as_ptr(),
                 size.0,
@@ -1159,6 +1155,42 @@ pub(crate) fn toggle_fullscreen() {
     d.fullscreen = !d.fullscreen;
     display(&d);
     settings::display_store();
+}
+
+/// OpenGL by default, SDL's `gpu` renderer without it. The filters run on those; a request
+/// (`SDL_RENDER_DRIVER`) for Vulkan, Direct3D or Metal is for the `gpu` renderer on that,
+/// which takes them, where SDL's renderers of those names do not.
+unsafe fn choose_renderer() {
+    let asked = std::env::var("SDL_RENDER_DRIVER").unwrap_or_default();
+    let driver = match asked.as_str() {
+        "vulkan" => Some(c"vulkan"),
+        "direct3d" | "direct3d11" | "direct3d12" => Some(c"direct3d12"),
+        "metal" => Some(c"metal"),
+        _ => None,
+    };
+    if let Some(driver) = driver {
+        SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, driver.as_ptr(), SDL_HINT_OVERRIDE);
+        // SDL's own renderer of the name, should the other not start.
+        let then = CString::new(format!("gpu,{asked}")).unwrap_or_default();
+        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, then.as_ptr(), SDL_HINT_OVERRIDE);
+    } else {
+        SDL_SetHint(
+            SDL_HINT_RENDER_DRIVER,
+            c"opengl,opengles2,gpu,software".as_ptr(),
+        );
+    }
+}
+
+/// The renderer draws with Vulkan: SDL's own for it, or its `gpu` one on that.
+fn on_vulkan(renderer: &str) -> bool {
+    if renderer != "gpu" {
+        return renderer == "vulkan";
+    }
+    // SAFETY: the window's renderer and its device, or null.
+    unsafe {
+        let device = SDL_GetGPURendererDevice(video().renderer);
+        !device.is_null() && CStr::from_ptr(SDL_GetGPUDeviceDriver(device)) == c"vulkan"
+    }
 }
 
 /// Whether there are filters here: the renderer is one of OpenGL's.

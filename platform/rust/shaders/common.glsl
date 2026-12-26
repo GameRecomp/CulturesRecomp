@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: MIT
-// What every filter shares. A source pixel is read by its place; its bytes are B, G, R, A.
-#ifdef GL_ES
-precision highp float;
-precision highp sampler2D;
-#endif
-uniform sampler2D src;
-uniform vec2 from; // the source's size
-uniform vec2 to;   // the output's size
-uniform float swap; // 1: write B, G, R (read back into the game's own picture)
+// What every filter shares. A source pixel is read by its place. Before this comes what differs
+// between the graphics interfaces: the source (SAMPLE, its bytes in ORDER), `from` (its size),
+// `to` (the output's) and `swap` (1: write B, G, R, to be read back into the game's picture).
 
 vec3 at(vec2 p) {
     p = clamp(p, vec2(0.0), from - 1.0);
-    return floor(texture2D(src, (p + 0.5) / from).bgr * 255.0 + 0.5);
+    return floor(SAMPLE((p + 0.5) / from).ORDER * 255.0 + 0.5);
 }
 
 vec3 rounded(vec3 c) {

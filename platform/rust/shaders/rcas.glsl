@@ -4,7 +4,7 @@
 
 vec3 enlarged(float x, float y) {
     vec2 p = clamp(floor(gl_FragCoord.xy) + vec2(x, y), vec2(0.0), to - 1.0);
-    return floor(texture2D(src, (p + 0.5) / to).rgb * 255.0 + 0.5);
+    return floor(SAMPLE((p + 0.5) / to).rgb * 255.0 + 0.5);
 }
 
 void main() {
