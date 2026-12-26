@@ -387,8 +387,10 @@ bytes (Saga, 8th Wonder) or `0xB88` (Northland, Cultures 2).
   lines). A frame of 480x320 enlarged and read back took 0.5 to 2 ms in a virtual machine.
 - **Wheel zoom** (C2 engine): the map is drawn at its size, then one function enlarges its middle half to the whole,
   in place, once per zoom level (`while level < [view+0x78]`), before the interface. It is hooked in the five
-  programs. 8th Wonder and the Saga never raise the level above 0 (the wheel only zooms out). Cultures 1's zoom is a
-  setting on its graphics page, which the program hides.
+  programs. The level goes from -1 to 1. 8th Wonder and the Saga call the functions that step it with "not in" (a
+  stack argument; Northland passes "in"): points at their entries change it. Cultures 1: level 0 or 1 at +0x6c of the
+  view (1 is the enlarged one), taken from the wheel only with "MouseWheel Usage" 1 in the registry (0, the
+  perspective, as installed), wheel down zooming in.
 - **Text fields** (C2 engine): one class (key handler with Backspace, Enter, Esc, End); it measures the text up to
   the caret each time it is drawn, with the field's top and height already on the stack. Cultures 1: widgets of the
   class `GUI_INPUT` keep their rectangle at `+4`..`+0x10`.

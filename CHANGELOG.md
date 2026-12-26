@@ -7,6 +7,9 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- The mouse wheel zooms in in every game. 8th Wonder and the Saga only zoomed out. Cultures 1 comes set to change the
+  perspective with the wheel: it is set to zoom once (a later choice in the game's options stays), and the wheel
+  turned up zooms in as in the others. Run in scripted missions (the Spanish 8th Wonder was not).
 - Missions need a fifth to a third less processor time (Northland, scripted runs): the function that draws sprites
   with transparency is now ours. Its picture was compared with the game's own function for 23 million sprites in
   missions of Cultures 2, Northland, 8th Wonder and the Saga, without a different pixel. The Spanish 8th Wonder has
@@ -44,7 +47,8 @@ your own copy. Nothing of the games is included or downloaded.
 - Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0, scanlines, CRT. They are shaders on the
   graphics card, with SDL's OpenGL and OpenGL ES renderers (asked for on every system; without one only pixel exact
   and smooth are offered), and they differ from the earlier processor versions by at most a few levels in rare
-  pixels. In Cultures 2 and Northland the wheel zoom goes through them too. FSR is offered in the browser again. The
+  pixels. The wheel zoom goes through them too in the
+  four later games. FSR is offered in the browser again. The
   enlarged pointer is smoothed; under X11 it can be 3x and 4x only with the Vulkan renderer. Run in scripts in all
   five games (OpenGL, OpenGL ES) and the Saga in Firefox; not on a graphics card outside a virtual machine, nor on
   Windows, macOS or Android.

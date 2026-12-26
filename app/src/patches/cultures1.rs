@@ -24,6 +24,12 @@
 //! - in a mission (the dword at `mission` is 1) the main loop, between messages and the frame,
 //!   calls that function when the window's size has stayed different for a moment.
 //!
+//! **Wheel.** The game can zoom the map with the mouse wheel but comes set to change the
+//! perspective with it ("MouseWheel Usage" in its options). The first time, it is set to zoom; a
+//! point at the check of that value, after it was read from the registry, does it. The wheel
+//! turned up then zooms in, as in the other games (the game's own way round is the other one):
+//! a point where the map takes the wheel turns the sign.
+//!
 //! **Cursor.** The system's mouse pointer instead of the one the game draws (settings.ini
 //! `hardware_cursor`, on by default). The game's "Hardware Mouse" registry value chooses; GOG's
 //! installer writes 0. The point is just after the game asked the registry for it (eax: the
@@ -419,6 +425,37 @@ unsafe extern "C" fn hardware_mouse_read(c: *mut Cpu) {
     if rc_platform::display_get().hardware_cursor {
         c.r[EAX] = 0; // ERROR_SUCCESS
         mem::st32(c.r[EBP] - 4, 1);
+    }
+}
+
+/// The check of "MouseWheel Usage" just read, and where the map takes the wheel in zoom mode
+/// (the notch at `[ebp+0x14]`); the value, per build.
+const WHEEL: [(u32, u32, u32); 2] = [
+    (0x0046_6eb7, 0x0040_fab1, 0x004b_cb94), // GOG EN, DE
+    (0x0046_79a5, 0x0040_fb25, 0x004b_df04), // Gold DE
+];
+/// Its value for zooming.
+const ZOOM: u32 = 1;
+
+unsafe extern "C" fn wheel_usage(c: *mut Cpu) {
+    let Some(&(_, _, usage)) = WHEEL.iter().find(|w| w.0 == (*c).eip) else {
+        return;
+    };
+    let key = "HKLM\\SOFTWARE\\Funatics\\Cultures";
+    if rc_hle::advapi32::set_once(key, "Recomp Wheel", "MouseWheel Usage", ZOOM) {
+        mem::st32(usage, ZOOM);
+    }
+}
+
+unsafe extern "C" fn wheel_turned(c: *mut Cpu) {
+    let notch = (*c).r[EBP].wrapping_add(0x14);
+    mem::st16(notch, (mem::ld16(notch) as i16).wrapping_neg() as u16);
+}
+
+pub fn wheel() {
+    for (read, turned, _) in WHEEL {
+        dispatch::on_point(read, wheel_usage);
+        dispatch::on_point(turned, wheel_turned);
     }
 }
 

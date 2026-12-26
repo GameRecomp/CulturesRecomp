@@ -78,7 +78,7 @@ The games keep their own mouse and keyboard controls. The program adds:
 | Full screen | **Alt+Enter** |
 | Screenshot (PNG) | **Print** or **F11** |
 | Scroll the map | arrow keys; in the four later games also dragging with the middle button |
-| Mouse wheel | Cultures 2 and Northland: zoom. 8th Wonder and the Saga: zoom out. Cultures 1: the perspective (its mission menu can set it to zoom) |
+| Mouse wheel | zoom the map in and out (Cultures 1's mission menu can set it to the perspective instead) |
 
 | Touch | |
 |-|-|

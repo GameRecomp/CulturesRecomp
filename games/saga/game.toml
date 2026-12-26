@@ -95,6 +95,8 @@ code = [
     { at = 0x004dcfda, from = "c7 45 f8 18 08 00 00", to = "c7 45 f8 18 50 00 00" }, # multiplayer: map and saved game in larger pieces
 ]
 points = [
+    # Wheel zoom in (app/src/patches/zoom.rs).
+    0x0047c661, 0x0047c684,
     # Touch: the map dragged (app/src/patches/touch.rs).
     0x004b9605, 0x004b941f, 0x00480cea,
     0x0040125d, # resolution: game.ini was read (games/c2engine/patch_resolution.c)

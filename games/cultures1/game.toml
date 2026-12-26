@@ -52,6 +52,8 @@ returns = [0x49d8f5]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Wheel zoom (app/src/patches/cultures1.rs).
+    0x00466eb7, 0x0040fab1,
     # Touch: the map dragged (app/src/patches/touch.rs).
     0x0040f7d2, 0x0040f7f2, 0x0040ee6a,
     0x00466b44, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)
@@ -100,6 +102,8 @@ returns = [0x49d8f5]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Wheel zoom (app/src/patches/cultures1.rs).
+    0x00466eb7, 0x0040fab1,
     # Touch: the map dragged (app/src/patches/touch.rs).
     0x0040f7d2, 0x0040f7f2, 0x0040ee6a,
     0x00466b44, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)
@@ -150,6 +154,8 @@ returns = [0x49e855]     # CRT x87 argument load: returns; a second entry follow
 
 [binary.patch]
 points = [
+    # Wheel zoom (app/src/patches/cultures1.rs).
+    0x004679a5, 0x0040fb25,
     # Touch: the map dragged (app/src/patches/touch.rs).
     0x0040f846, 0x0040f866, 0x0040eede,
     0x00467632, # cursor: the "Hardware Mouse" value was read (patch_cursor.c)

@@ -23,6 +23,7 @@ const MORE_DATA: u32 = 234;
 const NO_MORE_ITEMS: u32 = 259;
 const CREATED_NEW_KEY: u32 = 1;
 const OPENED_EXISTING_KEY: u32 = 2;
+const REG_DWORD: u32 = 4;
 const REG_SZ: u32 = 1;
 const REG_EXPAND_SZ: u32 = 2;
 
@@ -313,6 +314,29 @@ fn expand_app(data: &[u8], dir: &[u8]) -> Vec<u8> {
 }
 
 /// Answer a value query: its type, its data if it fits, its size.
+/// Set a number of the game's once for this user directory, leaving it to the player after
+/// that: true the first time, when `value` was stored. `mark` is a value in the key that says
+/// it was done, kept with the registry.
+pub fn set_once(key: &str, mark: &str, name: &str, value: u32) -> bool {
+    let mut r = registry();
+    let key = r.add_key(key.as_bytes());
+    let done = r
+        .values
+        .iter()
+        .any(|v| v.key == key && v.name.eq_ignore_ascii_case(mark.as_bytes()));
+    if !done {
+        r.set_value(key, mark.as_bytes(), REG_DWORD, 1u32.to_le_bytes().to_vec());
+        r.set_value(
+            key,
+            name.as_bytes(),
+            REG_DWORD,
+            value.to_le_bytes().to_vec(),
+        );
+        r.save();
+    }
+    !done
+}
+
 fn answer(data_in: &[u8], data: u32, size: u32) -> u32 {
     let mut result = OK;
     if size != 0 {

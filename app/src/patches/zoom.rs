@@ -11,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 
 use rc_hle::api::ret;
 use rc_platform::scale::Filter;
-use rc_runtime::cpu::{Cpu, EAX, ECX};
+use rc_runtime::cpu::{Cpu, EAX, ECX, ESP};
 use rc_runtime::{dispatch, mem};
 
 /// The function in each build.
@@ -114,7 +114,27 @@ unsafe extern "C" fn zoom<const BUILD: usize>(cpu: *mut Cpu) {
     }
 }
 
+/// 8th Wonder's and the Saga's wheel only zooms out: the functions that step the zoom level
+/// (cycling through them, and one step in) are told by their argument not to go beyond the
+/// plain view, which Northland's are told to. The level one in is there all the same. Points at
+/// their entries set the argument (`[binary.patch] points`).
+const ZOOM_IN: [u32; 6] = [
+    0x0047_cf2b, // 8th Wonder: cycle
+    0x0047_cf4e, // 8th Wonder: in
+    0x0047_be1b, // 8th Wonder, Spanish
+    0x0047_be3e,
+    0x0047_c661, // the Saga (GameSaga.exe)
+    0x0047_c684,
+];
+
+unsafe extern "C" fn allow_in(c: *mut Cpu) {
+    mem::st8((*c).r[ESP].wrapping_add(4), 1);
+}
+
 pub fn register() {
+    for at in ZOOM_IN {
+        dispatch::on_point(at, allow_in);
+    }
     let wrappers: [unsafe extern "C" fn(*mut Cpu); 5] =
         [zoom::<0>, zoom::<1>, zoom::<2>, zoom::<3>, zoom::<4>];
     for (at, wrapper) in BUILDS.into_iter().zip(wrappers) {
