@@ -5,6 +5,7 @@
 
 use rc_runtime::timing::{self, Part};
 
+use crate::gpu::Gpu;
 use crate::scale::{self, Filter, Source};
 use crate::settings::Display;
 use crate::state::Global;
@@ -54,10 +55,8 @@ pub(crate) struct Video {
     lines: Vec<CString>,
     /// When the canvas was last fitted to the page (a browser).
     sized: u64,
-    /// A filter's enlargement of the frame: the pixels, their texture and its size.
-    enlarged: Vec<u32>,
-    big: *mut SDL_Texture,
-    big_size: (usize, usize),
+    /// The filters on the graphics card, with an OpenGL renderer.
+    gpu: Option<Gpu>,
 }
 
 /// The part of the frame shown (`rows` cut off above and below) in a box of the proportions
@@ -150,9 +149,7 @@ pub(crate) fn video() -> &'static mut Video {
         counted: (0, 0),
         lines: Vec::new(),
         sized: 0,
-        enlarged: Vec::new(),
-        big: null_mut(),
-        big_size: (0, 0),
+        gpu: None,
     })
 }
 
@@ -586,6 +583,11 @@ pub fn window(width: i32, height: i32) -> bool {
             })
             .unwrap_or(size);
         unsafe {
+            // The filters run on the graphics card with OpenGL (SDL_RENDER_DRIVER overrides).
+            SDL_SetHint(
+                SDL_HINT_RENDER_DRIVER,
+                c"opengl,opengles2,software".as_ptr(),
+            );
             if !SDL_CreateWindowAndRenderer(
                 v.full_title().as_ptr(),
                 size.0,
@@ -598,6 +600,7 @@ pub fn window(width: i32, height: i32) -> bool {
                 return false;
             }
             SDL_SetRenderVSync(v.renderer, 1);
+            v.gpu = Gpu::new(v.renderer);
             if !web {
                 // The smallest frame the games draw.
                 SDL_SetWindowMinimumSize(v.window, MOVIE.0, MOVIE.1);
@@ -859,8 +862,8 @@ impl Video {
 }
 
 impl Video {
-    /// With a filter of our own: enlarge the view to the pixels it is shown on, and copy those.
-    /// False where the graphics card scales by itself.
+    /// With a filter of our own: the graphics card enlarges the view to the pixels it is shown
+    /// on, and those are copied. False where the renderer scales by itself.
     ///
     /// # Safety
     /// The renderer and the texture exist.
@@ -874,57 +877,26 @@ impl Video {
         if !unsafe { SDL_GetRenderLogicalPresentationRect(self.renderer, &mut r) } {
             return false;
         }
-        let (w, h) = (
-            self.frame.0 as usize,
-            (self.frame.1 - 2 * self.view.rows) as usize,
-        );
-        let (dw, dh) = (r.w.round() as usize, r.h.round() as usize);
+        let (w, h) = (self.frame.0, self.frame.1 - 2 * self.view.rows);
+        let (dw, dh) = (r.w.round() as i32, r.h.round() as i32);
         let lines = matches!(filter, Filter::Scanlines | Filter::Crt);
         // Nothing to enlarge (lines and the screen's mask are still drawn), or no window yet.
-        if (dw <= w && dh <= h && !lines) || dw == 0 || dh == 0 || dw > 8192 || dh > 8192 {
+        if (dw <= w && dh <= h && !lines) || dw <= 0 || dh <= 0 || dw > 8192 || dh > 8192 {
             return false;
         }
-        let first = self.view.rows as usize * w;
-        if self.last.len() < first + w * h {
+        let first = (self.view.rows * w) as usize;
+        if self.last.len() < first + (w * h) as usize {
             return false;
         }
-        if self.big_size != (dw, dh) || self.big.is_null() {
-            // SAFETY: our texture, replaced.
-            unsafe {
-                if !self.big.is_null() {
-                    SDL_DestroyTexture(self.big);
-                }
-                self.big = SDL_CreateTexture(
-                    self.renderer,
-                    SDL_PIXELFORMAT_XRGB8888,
-                    SDL_TEXTUREACCESS_STREAMING,
-                    dw as i32,
-                    dh as i32,
-                );
-                if self.big.is_null() {
-                    return false;
-                }
-                SDL_SetTextureScaleMode(self.big, SDL_SCALEMODE_NEAREST);
-            }
-            self.big_size = (dw, dh);
-            self.enlarged = vec![0; dw * dh];
-        }
-        let source = Source {
-            pixels: &self.last[first..first + w * h],
-            stride: w,
-            width: w,
-            height: h,
+        let Some(gpu) = self.gpu.as_mut() else {
+            return false;
         };
-        scale::scale(filter, source, &mut self.enlarged, dw, dh);
-        // SAFETY: our texture of dw x dh pixels, and that many.
+        // SAFETY: the renderer the programs were made for.
         unsafe {
-            SDL_UpdateTexture(
-                self.big,
-                std::ptr::null(),
-                self.enlarged.as_ptr().cast(),
-                dw as i32 * 4,
-            );
-            SDL_RenderTexture(self.renderer, self.big, std::ptr::null(), std::ptr::null());
+            let Some(texture) = gpu.show(filter, &self.last[first..], w, h, (dw, dh)) else {
+                return false;
+            };
+            SDL_RenderTexture(self.renderer, texture, std::ptr::null(), std::ptr::null());
         }
         true
     }
@@ -1187,6 +1159,37 @@ pub(crate) fn toggle_fullscreen() {
     d.fullscreen = !d.fullscreen;
     display(&d);
     settings::display_store();
+}
+
+/// Whether there are filters here: the renderer is one of OpenGL's.
+pub fn filters_available() -> bool {
+    video().renderer.is_null() || video().gpu.is_some()
+}
+
+/// `pixels` (0xAARRGGBB, `w` x `h`) enlarged to `dw` x `dh` with `filter` on the graphics card,
+/// into `out`; false where there is none to do it.
+pub fn enlarge(
+    filter: Filter,
+    pixels: &[u32],
+    (w, h): (usize, usize),
+    out: &mut [u32],
+    (dw, dh): (usize, usize),
+) -> bool {
+    let v = video();
+    let Some(gpu) = v.gpu.as_mut() else {
+        return false;
+    };
+    // SAFETY: the renderer the programs were made for, on its thread.
+    unsafe {
+        gpu.enlarge(
+            filter,
+            pixels,
+            w as i32,
+            h as i32,
+            out,
+            (dw as i32, dh as i32),
+        )
+    }
 }
 
 #[cfg(test)]

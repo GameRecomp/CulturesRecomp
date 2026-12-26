@@ -108,8 +108,8 @@ at once. "Touch gestures" in the settings turns holding and two-finger dragging 
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
 widescreen), how the picture is scaled (pixel exact,
-smooth, bicubic, Lanczos, xBR, FSR, scanlines, CRT), a frame limit and the mouse
-pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
+smooth, bicubic, Lanczos, xBR, FSR, scanlines, CRT; all but the first two are shaders and need OpenGL), a frame
+limit and the mouse pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
 Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it.
 
 Faults of the original games that the program corrects are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md);

@@ -214,7 +214,10 @@ fn display_rows(ui: &mut egui::Ui) {
                 .width(220.0)
                 .height(460.0)
                 .show_ui(ui, |ui| {
-                    for f in Filter::ALL.into_iter().filter(|f| f.offered()) {
+                    for f in Filter::ALL
+                        .into_iter()
+                        .filter(|f| f.by_card() || crate::video::filters_available())
+                    {
                         ui.selectable_value(&mut d.filter, f, filter_label(f));
                     }
                 });

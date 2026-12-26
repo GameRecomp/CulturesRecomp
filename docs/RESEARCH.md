@@ -379,9 +379,12 @@ bytes (Saga, 8th Wonder) or `0xB88` (Northland, Cultures 2).
 
 ## Upscaling, the wheel zoom and text fields
 
-- Filters are computed on the processor (`platform/rust/scale.rs`): SDL's renderers have no common shader interface,
-  and the game's zoom has to be written into its own picture anyway. A frame of 1136x582 doubled, on 16 processors:
-  xBR 9 ms, FSR 33 ms, the rest under 8 ms; in a browser (one processor) FSR takes a quarter of a second.
+- Filters are shaders (`platform/rust/shaders/`, `gpu.rs`): the frame goes into a texture of ours, one or two passes
+  draw into a texture of the renderer's (or one read back, for the wheel zoom), with the OpenGL context of SDL's
+  `opengl` or `opengles2` renderer. SDL's GLES2 renderer enables its position attribute once and counts on it: a pass
+  must leave it as it found it (the screen went black otherwise). Against the processor versions they replaced, on a
+  game picture: at most 1 of 255 (FSR 3), xBR 0.04 % of pixels more at exactly twice the size (points on the edge
+  lines). A frame of 480x320 enlarged and read back took 0.5 to 2 ms in a virtual machine.
 - **Wheel zoom** (C2 engine): the map is drawn at its size, then one function enlarges its middle half to the whole,
   in place, once per zoom level (`while level < [view+0x78]`), before the interface. It is hooked in the five
   programs. 8th Wonder and the Saga never raise the level above 0 (the wheel only zooms out). Cultures 1's zoom is a

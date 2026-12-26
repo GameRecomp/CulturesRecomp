@@ -7,6 +7,10 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Missions need a fifth to a third less processor time (Northland, scripted runs): the function that draws sprites
+  with transparency is now ours. Its picture was compared with the game's own function for 23 million sprites in
+  missions of Cultures 2, Northland, 8th Wonder and the Saga, without a different pixel. The Spanish 8th Wonder has
+  the same code and was not run.
 - Less work per frame: MMX shifts by a fixed count are translated as such, and a 32-bit picture is converted row by
   row instead of pixel by pixel. A few per cent in scripted runs, within their spread of about 10 %.
 - Touch and pen: dragging over a mission's map moves it, and it glides on after a flick; holding first and then
@@ -37,12 +41,13 @@ your own copy. Nothing of the games is included or downloaded.
 - Settings menu in the game (F12, gamepad Guide): full screen, resolution and widescreen,
   scaling, frame limit, mouse pointer, gamepad, touch gestures, and a way back to the start screen. It speaks the
   running game's language (English, German, Spanish, French, Italian, Polish).
-- Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0 (not in the browser), scanlines, CRT.
-  They are computed on the processor, so every renderer shows the same picture; in Cultures 2 and Northland the
-  wheel zoom goes through them too (8th Wonder and the Saga only zoom out). The enlarged pointer is smoothed. Under
-  X11 the pointer can be 3x and 4x only with the Vulkan renderer. Run in scripts: all filters in all five games
-  (OpenGL), pixel-identical output from the software, OpenGL, OpenGL ES, Vulkan and SDL GPU renderers, and the Saga
-  with xBR and FSR in Firefox.
+- Scaling filters: pixel exact, smooth, bicubic, Lanczos, xBR, AMD FSR 1.0, scanlines, CRT. They are shaders on the
+  graphics card, with SDL's OpenGL and OpenGL ES renderers (asked for on every system; without one only pixel exact
+  and smooth are offered), and they differ from the earlier processor versions by at most a few levels in rare
+  pixels. In Cultures 2 and Northland the wheel zoom goes through them too. FSR is offered in the browser again. The
+  enlarged pointer is smoothed; under X11 it can be 3x and 4x only with the Vulkan renderer. Run in scripts in all
+  five games (OpenGL, OpenGL ES) and the Saga in Firefox; not on a graphics card outside a virtual machine, nor on
+  Windows, macOS or Android.
 - Android: the app failed to start with "cannot locate symbol __clear_cache". Fixed in the code; not yet run on a
   device.
 - Cultures 2, Northland, 8th Wonder and the Saga draw in 32-bit colour (`-- -gfx_screen_depth:16` for the old way).

@@ -6,6 +6,7 @@
 //! the host window has. Everything here is called by the one guest thread that runs at a time.
 
 pub mod audio;
+mod gpu;
 pub mod host;
 mod input;
 pub mod menu;

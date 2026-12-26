@@ -1,6 +1,7 @@
 # Code of others in this program
 
-The upscaling filters `xbr` and `fsr` (`platform/rust/scale.rs`) follow code published under the MIT licence. Their
+The upscaling filters xBR (`platform/rust/shaders/xbr.glsl`; for the mouse pointer `platform/rust/scale.rs`) and FSR
+(`platform/rust/shaders/easu.glsl`, `rcas.glsl`) follow code published under the MIT licence. Their
 notices are below. The other filters are this project's own. No GPL-licensed filter (such as xBRZ) is part of the
 program.
 

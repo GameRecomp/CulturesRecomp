@@ -4,12 +4,13 @@
 //! The engine draws the map at its own size and then, zoomed, enlarges the middle half of the
 //! picture to the whole of it, in place, before the interface is drawn over it. That one function
 //! is hooked (`[binary.patch] hooks`): with pixel-exact chosen it runs as it is; with a filter,
-//! the filter does the enlargement, whatever the window's scale.
+//! the filter does the enlargement on the graphics card (read back into the game's picture),
+//! whatever the window's scale.
 
 use std::sync::{Mutex, PoisonError};
 
 use rc_hle::api::ret;
-use rc_platform::scale::{self, Filter, Source};
+use rc_platform::scale::Filter;
 use rc_runtime::cpu::{Cpu, EAX, ECX};
 use rc_runtime::{dispatch, mem};
 
@@ -83,13 +84,10 @@ unsafe fn enlarge(picture: u32, filter: Filter) -> bool {
         Filter::Scanlines | Filter::Crt => Filter::Smooth,
         f => f,
     };
-    let source = Source {
-        pixels: middle,
-        stride: mw,
-        width: mw,
-        height: mh,
-    };
-    scale::scale(filter, source, large, w, h);
+    // Without a graphics card to do it (`false`) the game enlarges its picture itself.
+    if !rc_platform::enlarge(filter, middle, (mw, mh), large, (w, h)) {
+        return false;
+    }
     for (y, from) in large.chunks_exact(w).enumerate() {
         let line = mem::slice(row(y), w * size as usize);
         if depth == 1 {
