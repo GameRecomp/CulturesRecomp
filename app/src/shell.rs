@@ -25,16 +25,28 @@ pub struct Run {
     pub args: String,
 }
 
-/// The game's command line with its own switches for starting at the menu, if so set.
-fn with_skips(game: &Game, args: String) -> String {
-    if !rc_platform::display_get().skip_intro {
+/// The game's command line: switches of its own that the program sets, then the user's, which
+/// the game reads later and so prefers. The map editor gets none of ours.
+fn command_line(game: &Game, exe: &str, args: String) -> String {
+    if exe.to_ascii_lowercase().contains("editor") {
         return args;
     }
-    let skip = match game.id {
-        "cultures1" => "-skipintro",
-        _ => "-game_pre_stuff_skip:1 -intro_skip:1",
-    };
-    format!("{skip} {args}").trim().to_string()
+    let mut own = Vec::new();
+    // The Cultures 2 engine draws in 16 bits unless told: in 32 its shades and see-through
+    // parts are not rounded away.
+    if game.id != "cultures1" {
+        own.push("-gfx_screen_depth:32");
+    }
+    // Start at the menu, without logos, copyright screen and film.
+    if rc_platform::display_get().skip_intro {
+        own.push(if game.id == "cultures1" {
+            "-skipintro"
+        } else {
+            "-game_pre_stuff_skip:1 -intro_skip:1"
+        });
+    }
+    own.push(&args);
+    own.join(" ").trim().to_string()
 }
 
 static GAME: OnceLock<&'static Game> = OnceLock::new();
@@ -127,6 +139,7 @@ pub fn run(run: Run) -> Result<i32, String> {
     let id = code::identify(&run.dir)?;
     let game = games::by_id(&id.manifest.game.id).ok_or("a game the program does not know")?;
     let exe = executable(game, &run.dir, run.exe.as_deref())?;
+    let program = exe.clone();
     // In a browser the page has linked the game's code in already.
     #[cfg(not(target_os = "emscripten"))]
     native::load(
@@ -173,7 +186,7 @@ pub fn run(run: Run) -> Result<i32, String> {
         user_dir: leak(bytes(&user_dir)),
         exe: leak(exe),
         guest_dir: leak(games::GUEST_DIR),
-        args: leak(with_skips(game, run.args)),
+        args: leak(command_line(game, &program, run.args)),
         setup: Some(setup),
         loaded: None,
         lifted: std::ptr::null(),

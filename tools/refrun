@@ -20,9 +20,12 @@ for g in cultures1:gog-en cultures2:gog-en northland:gog-en eighthwonder:gog-en 
     for f in 150 300 600 900 1200; do shots+="$f:$out/$n-$f.bmp,"; done
     rm -rf "$out/$n.user"
     status=0
+    # The references are the C build's, which drew in 16 bits: ask the Cultures 2 engine for that.
+    depth=
+    [ "$n" = cultures1 ] || depth=-gfx_screen_depth:16
     SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RC_CLOCK=virtual \
         RC_INPUT="$out/input.txt" RC_SCREENSHOT="${shots%,}" RC_FRAMES=1201 \
-        timeout 600 "$bin" --game-dir "orig/$n/$variant" --user-dir "$out/$n.user" > "$out/$n.log" 2>&1 || status=$?
+        timeout 600 "$bin" --game-dir "orig/$n/$variant" --user-dir "$out/$n.user" ${depth:+-- "$depth"} > "$out/$n.log" 2>&1 || status=$?
     echo "$n exit=$status"
 done
 (cd "$out" && sha256sum ./*.bmp > shots.sha256)

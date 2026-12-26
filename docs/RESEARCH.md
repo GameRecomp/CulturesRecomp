@@ -391,6 +391,13 @@ bytes (Saga, 8th Wonder) or `0xB88` (Northland, Cultures 2).
   class `GUI_INPUT` keep their rectangle at `+4`..`+0x10`.
 - **Pointer**: X11 (in the virtual machine tried) shows system pointers over 64 pixels garbled.
 
+## Graphics sets and colour depth
+
+There is one set of textures in each game (C1 `textures1`, C2 engine `data\engine2d\bin\textures`), no higher-resolution
+one. Detail: C1 `Graphic Detail Level` 0 is "High" (the GOG and the default value), C2 `engine_lod` 2 is "High". The C2
+engine draws in 16 bits unless its command line says `-gfx_screen_depth:32`, which the program passes: the same art with
+many more shades (a mission frame 42,800 colours instead of 5,100). C1 offers 8 and 16 bits; the program uses 16.
+
 ## Fixed pictures and movies on a wide screen
 
 - The C2 engine draws its loading screen, the pictures before the main menu and a text screen (800 x 600 bitmaps)
