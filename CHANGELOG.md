@@ -60,6 +60,7 @@ your own copy. Nothing of the games is included or downloaded. Since 0.1.0 the p
   hang. Fixed.
 - The editor takes the game's resolution and scaling filters and follows the window; its main window always fills
   it. Drawing the map view is faster.
+- Not offered on Android: opening the editor crashed the app on a device, and the cause is not found yet.
 
 ### Speed
 
@@ -83,5 +84,5 @@ Not yet:
   keys of "Limits and comfort" have not been tried in play.
 - Network games only work between copies of this project, not with the original Windows games.
 
-Open: on an Android device the map editor crashed the app (cause not found). In Cultures 1 the view after loading a saved game is not where it was when saving (not known whether the
+Open: in Cultures 1 the view after loading a saved game is not where it was when saving (not known whether the
 original does the same).

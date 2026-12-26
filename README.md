@@ -106,7 +106,7 @@ at once. "Touch gestures" in the settings turns holding and two-finger dragging 
 
 ### Settings
 
-The map editors (the start screen's "Editor" button) take the same resolution and filters.
+The map editors (the start screen's "Editor" button; not on Android) take the same resolution and filters.
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
 widescreen), how the picture is scaled (pixel exact,

@@ -90,7 +90,9 @@ fn cards() -> Vec<Card> {
                 .filter(|e| e.game == game.id)
                 .map(|entry| Install {
                     language: label(entry),
-                    editor: code::install_file(&entry.dir, "Editor.exe").is_some(),
+                    // Not on Android, where opening it crashed the app (cause not found).
+                    editor: !cfg!(target_os = "android")
+                        && code::install_file(&entry.dir, "Editor.exe").is_some(),
                     entry: entry.clone(),
                 })
                 .collect();
