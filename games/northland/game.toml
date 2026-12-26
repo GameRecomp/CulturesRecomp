@@ -50,6 +50,7 @@ variants = ["gog-en", "gog-de", "gog-es"]
 hooks = [
     0x0040e7dd, # the wheel zoom, through the upscaling filter
     0x004615b2, # sprites with transparency (app/src/patches/sprites.rs)
+    0x00496f45, # their shadows (the same file)
 ]
 code = [
     { at = 0x0042a99a, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good

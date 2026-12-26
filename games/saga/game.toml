@@ -65,6 +65,7 @@ variants = ["retail-de"]
 hooks = [
     0x0040ee71, # the wheel zoom, through the upscaling filter
     0x00464b77, # sprites with transparency (app/src/patches/sprites.rs)
+    0x0049ac25, # their shadows (the same file)
 ]
 code = [
     { at = 0x0042d97d, from = "8b 41 14 8b 89", to = "31 c0 c2 04 00" }, # school: training unlocks no job or good

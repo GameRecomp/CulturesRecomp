@@ -7,6 +7,9 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- The function that draws the sprites' shadows is ours too (three divisions a pixel in the game's code, above all
+  slow in a browser): a scripted Saga mission ran in a fifth less time. Compared with the game's own function for 5
+  million shadows in Cultures 2, Northland, 8th Wonder and the Saga, without a different pixel.
 - In the browser the games' MMX instructions are translated to WebAssembly vector instructions; each was a call into
   the runtime. A Saga mission in Firefox took about 17 ms of game code a pass instead of 21 to 37. Games added before
   are translated again when they are next played.

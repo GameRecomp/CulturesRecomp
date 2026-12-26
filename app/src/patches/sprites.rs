@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
-//! The blitter for sprites with transparency of the games on the Cultures 2 engine, in Rust.
+//! Two blitters of the games on the Cultures 2 engine, in Rust: sprites with transparency, and
+//! their shadows.
 //!
-//! It is the busiest function of a mission (a third to half of the processor time): it draws a
-//! sprite whose pixels are a palette index and how opaque it is, run by run, in MMX. The hook
-//! (`[binary.patch] hooks`) draws the 32-bit case itself, two pixels' channels at a time and
-//! without the translated loop's bookkeeping, and leaves everything else (16 bits, a sprite of
-//! another kind, a palette not yet made) to the game's function. What it writes is, pixel for
-//! pixel, what that function writes (docs/RESEARCH.md, "The sprite blitter").
+//! The first is the busiest function of a mission: it draws a sprite whose pixels are a palette
+//! index and how opaque it is, run by run, in MMX. The second darkens the picture under a
+//! shadow's runs, with three divisions a pixel in the game's code (slow above all in a browser).
+//! The hooks (`[binary.patch] hooks`) draw the 32-bit case themselves and leave everything else
+//! (16 bits, a sprite of another kind, a palette not yet made) to the game's functions. What
+//! they write is, pixel for pixel, what those write (docs/RESEARCH.md, "The sprite blitter").
 //!
-//! The function is a method of a set of sprites (`ecx`), called with the sprite's number, the
-//! picture to draw into, where, and the palette.
+//! Both are methods of a set of sprites (`ecx`), called with the sprite's number, the picture to
+//! draw into, where, and the palette.
 
 use rc_hle::api::ret;
 use rc_runtime::cpu::{Cpu, EAX, ECX, ESP};
@@ -24,6 +25,15 @@ const BUILDS: [u32; 5] = [
     0x0046_4b77, // the Saga (GameSaga.exe)
 ];
 
+/// The shadows' function in each build, in the same order.
+const SHADOWS: [u32; 5] = [
+    0x0048_bdc5, // Cultures 2
+    0x0049_6f45, // Northland
+    0x0049_b930, // 8th Wonder
+    0x0049_a3cb, // 8th Wonder, Spanish
+    0x0049_ac25, // the Saga
+];
+
 /// In the set: the number of its first sprite, how many, their entries (24 bytes each), the
 /// runs of pixels and where each line's run is.
 const FIRST: u32 = 0x4;
@@ -35,8 +45,9 @@ const LINES: u32 = 0x2c;
 const KIND: u32 = 0x0;
 const RECT: u32 = 0x4;
 const FIRST_LINE: u32 = 0x14;
-/// The kind this function draws.
+/// The kinds the two functions draw.
 const BLENDED: u32 = 4;
+const SHADOW: u32 = 2;
 /// In the picture: how its pixels are kept (2: 32 bits), the rectangle drawing keeps to, the
 /// width, the 32-bit pixels and the pixels from one row to the next.
 const DEPTH: u32 = 0x4;
@@ -107,6 +118,17 @@ fn blend(under: u32, over: u32, a: u32) -> u32 {
     ((low >> 8) & PAIR) | (high & !PAIR)
 }
 
+/// A pixel in shadow, as the game computes it: two thirds of each channel, and a sixteenth of
+/// two thirds of red and blue added to blue. The fourth byte counts into red (the game shifts
+/// without masking it away), so the same is done here, wrapping.
+#[inline]
+fn shade(p: u32) -> u32 {
+    let r = ((p >> 15) & 0x1_fffe) / 3;
+    let g = ((p >> 7) & 0x1fe) / 3;
+    let b = ((p & 0xff) << 1) / 3;
+    ((g | r.wrapping_shl(8)).wrapping_shl(8)) | (b + ((b + r) >> 4))
+}
+
 /// What one call draws.
 struct Sprite {
     /// The runs, the table of the lines' starts (at the first line drawn) and the colours.
@@ -123,22 +145,28 @@ struct Sprite {
 }
 
 impl Sprite {
-    /// What the call `c` draws, or `None` for one the game's function is to handle.
-    unsafe fn of(c: &Cpu) -> Option<Sprite> {
+    /// What the call `c` of the function for `kind` draws, or `None` for one the game's
+    /// function is to handle.
+    unsafe fn of(c: &Cpu, kind: u32) -> Option<Sprite> {
         let argument = |i: u32| mem::ld32(c.r[ESP].wrapping_add(4 + 4 * i));
-        let (set, id, picture, palette) = (c.r[ECX], argument(0), argument(1), argument(4));
+        let (set, id, picture) = (c.r[ECX], argument(0), argument(1));
         let number = id.wrapping_sub(mem::ld32(set + FIRST));
         if number >= mem::ld32(set + COUNT) {
             return None;
         }
         let entry = mem::ld32(set + ENTRIES).wrapping_add(number.wrapping_mul(24));
-        if mem::ld32(entry + KIND) != BLENDED || mem::ld32(picture + DEPTH) != 2 {
+        if mem::ld32(entry + KIND) != kind || mem::ld32(picture + DEPTH) != 2 {
             return None;
         }
-        let colours = mem::ld32(palette + COLOURS);
-        if colours == 0 {
-            return None;
-        }
+        let colours = if kind == BLENDED {
+            let made = mem::ld32(argument(4) + COLOURS);
+            if made == 0 {
+                return None;
+            }
+            made
+        } else {
+            0
+        };
         let mut at = rect(entry + RECT);
         at.x = at.x.wrapping_add(argument(2) as i32);
         at.y = at.y.wrapping_add(argument(3) as i32);
@@ -162,6 +190,54 @@ impl Sprite {
             pixels: mem::ld32(picture + PIXELS),
             pitch: mem::ld32(picture + PITCH),
         })
+    }
+
+    /// Darken the picture under the sprite's runs: a shadow has no pixels of its own.
+    unsafe fn shadow(&self) {
+        let mut row = self.cut.y as u32;
+        // The game counts the rows in 16 bits.
+        for i in 0..self.cut.h.max(0) as u32 {
+            let line = mem::ld32(self.lines.wrapping_add(4 * i));
+            let this = row;
+            row = row.wrapping_add(1);
+            if line == EMPTY {
+                continue;
+            }
+            let start = self
+                .pixels
+                .wrapping_add(self.pitch.wrapping_mul(this).wrapping_mul(4));
+            let mut x = self.x.wrapping_add((line >> 22) as i32);
+            let mut run = self.data.wrapping_add(line & 0x3f_ffff);
+            let cut = x < 0 || self.over_right;
+            let last = self.cut.x.wrapping_add(self.cut.w).wrapping_sub(1);
+            loop {
+                let k = mem::ld8(run);
+                run = run.wrapping_add(1);
+                if k == 0 {
+                    break;
+                }
+                let n = u32::from(k & 0x7f);
+                if k & 0x80 != 0 {
+                    x = x.wrapping_add(n as i32);
+                    continue;
+                }
+                if cut {
+                    for _ in 0..n {
+                        if x >= 0 && x <= last {
+                            let at = start.wrapping_add((x as u32).wrapping_mul(4));
+                            mem::st32(at, shade(mem::ld32(at)));
+                        }
+                        x = x.wrapping_add(1);
+                    }
+                } else {
+                    let at = start.wrapping_add((x as u32).wrapping_mul(4));
+                    for p in mem::slice(at, 4 * n as usize).as_chunks_mut::<4>().0 {
+                        *p = shade(u32::from_le_bytes(*p)).to_le_bytes();
+                    }
+                    x = x.wrapping_add(n as i32);
+                }
+            }
+        }
     }
 
     unsafe fn draw(&self) {
@@ -222,7 +298,7 @@ impl Sprite {
 
 unsafe extern "C" fn blit<const BUILD: usize>(cpu: *mut Cpu) {
     let c = &mut *cpu;
-    if let Some(sprite) = Sprite::of(c) {
+    if let Some(sprite) = Sprite::of(c, BLENDED) {
         sprite.draw();
         // The function ends its use of MMX (`emms`) and takes its five arguments with it.
         c.fpu_tag = 0xffff;
@@ -233,7 +309,28 @@ unsafe extern "C" fn blit<const BUILD: usize>(cpu: *mut Cpu) {
     }
 }
 
+unsafe extern "C" fn darken<const BUILD: usize>(cpu: *mut Cpu) {
+    let c = &mut *cpu;
+    if let Some(sprite) = Sprite::of(c, SHADOW) {
+        sprite.shadow();
+        let eax = c.r[EAX];
+        ret(c, eax, 5);
+    } else if let Some(original) = dispatch::lookup_lifted(SHADOWS[BUILD]) {
+        original(cpu);
+    }
+}
+
 pub fn register() {
+    let shadows: [unsafe extern "C" fn(*mut Cpu); 5] = [
+        darken::<0>,
+        darken::<1>,
+        darken::<2>,
+        darken::<3>,
+        darken::<4>,
+    ];
+    for (at, wrapper) in SHADOWS.into_iter().zip(shadows) {
+        dispatch::hook(at, wrapper);
+    }
     let wrappers: [unsafe extern "C" fn(*mut Cpu); 5] =
         [blit::<0>, blit::<1>, blit::<2>, blit::<3>, blit::<4>];
     for (at, wrapper) in BUILDS.into_iter().zip(wrappers) {
@@ -269,6 +366,13 @@ mod tests {
                 assert_eq!(blend(under, over, a), one, "{under:08x} {over:08x} {a}");
             }
         }
+    }
+
+    #[test]
+    fn a_shadow_darkens_and_tints_blue() {
+        assert_eq!(shade(0x00ff_ffff), 0x00aa_aabf);
+        assert_eq!(shade(0x0000_0000), 0);
+        assert_eq!(shade(0x0030_6090), 0x0020_4068);
     }
 
     #[test]

@@ -426,6 +426,11 @@ follow. Each channel becomes `(under * (256 - a) + colour * a) >> 8`. Lines that
 lines of a sprite beyond its right edge, are clipped pixel by pixel and leave the fourth byte 0; the rest are written
 as they are (four channels). `app/src/patches/sprites.rs` draws the 32-bit case; 16 bits stays the game's.
 
+**Shadows** (kind 2): `0x496f45` Northland, `0x48bdc5` Cultures 2, `0x49b930` 8th Wonder, `0x49a3cb` Spanish,
+`0x49ac25` Saga. Same set, lines and clipping; a run has no data. Each pixel `p` under it becomes
+`((g | r << 8) << 8) | (b + (b + r) / 16)` with `r = ((p >> 15) & 0x1fffe) / 3` (the fourth byte counts in),
+`g = ((p >> 7) & 0x1fe) / 3`, `b = 2 * (p & 0xff) / 3`, the game dividing with `div`.
+
 ## Where the time goes in a mission
 
 Sampled with `perf` in scripted missions on the real clock (2272 x 1166, 32-bit; Northland, Cultures 2, 8th Wonder,
