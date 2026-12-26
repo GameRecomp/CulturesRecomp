@@ -117,6 +117,35 @@ fn row(t: &Pixels, y: i32) -> u32 {
     t.pixels.wrapping_add((y as u32).wrapping_mul(t.pitch))
 }
 
+/// The rectangle `r` of `to`, from `from` at `r` moved by `offset`, as far as both pictures
+/// reach; `bpp` is the same for both and a whole number of bytes.
+fn copy_rows(from: &Pixels, to: &Pixels, r: Rect, offset: (i32, i32)) {
+    let left = r.l.max(0).max(-offset.0);
+    let right = r.r.min(to.w as i32).min(from.w as i32 - offset.0);
+    let top = r.t.max(0).max(-offset.1);
+    let bottom = r.b.min(to.h as i32).min(from.h as i32 - offset.1);
+    if left >= right || top >= bottom || from.pixels == 0 {
+        return;
+    }
+    let bytes = to.bpp / 8;
+    let length = ((right - left) as u32 * bytes) as usize;
+    // Within one picture, moved down: from the bottom, or a row would be copied from a copy.
+    let upward = from.pixels == to.pixels && offset.1 < 0;
+    for i in 0..bottom - top {
+        let y = if upward { bottom - 1 - i } else { top + i };
+        let source = row(from, y + offset.1).wrapping_add((left + offset.0) as u32 * bytes);
+        let target = row(to, y).wrapping_add(left as u32 * bytes);
+        // SAFETY: both rows lie in their pictures' memory; `copy` allows them to overlap.
+        unsafe {
+            std::ptr::copy(
+                rc_runtime::mem::slice(source, length).as_ptr(),
+                rc_runtime::mem::slice(target, length).as_mut_ptr(),
+                length,
+            );
+        }
+    }
+}
+
 /// The pixel at target coordinates.
 pub fn read(t: &Pixels, x: i32, y: i32) -> u32 {
     if !inside(t, x, y) {
@@ -447,6 +476,19 @@ fn blit(d: &Dc, to: Area, s: Option<&Surface>, from: Area, rop: u32) {
     let src_mono = s.is_some_and(|s| s.target.bpp == 1 && d.target.bpp != 1);
     let dst_mono = s.is_some_and(|s| d.target.bpp == 1 && s.target.bpp != 1);
     let g = d.clipped(Rect::new(to.x, to.y, to.x + to.w, to.y + to.h));
+    // A copy as it is, pixel for pixel: whole rows at once. A program that draws its view in
+    // memory and copies it to the window (the map editors) does little else.
+    let whole = to.w == from.w && to.h == from.h && !flip_x && !flip_y && d.target.bpp % 8 == 0;
+    if let Some(s) = s.filter(|_| raw && whole) {
+        let offset = (
+            from.x - d.org_x - to.x + s.org_x,
+            from.y - d.org_y - to.y + s.org_y,
+        );
+        for r in g.rects() {
+            copy_rows(&s.target, &d.target, *r, offset);
+        }
+        return;
+    }
     for r in g.rects() {
         for ty in r.t..r.b {
             let py = from.y + scale(ty - d.org_y - to.y, to.h, from.h, flip_y);

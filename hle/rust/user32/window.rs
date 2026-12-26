@@ -271,11 +271,42 @@ pub fn next_sibling(hwnd: u32) -> u32 {
     at.and_then(|i| list.get(i + 1)).copied().unwrap_or(0)
 }
 
+/// To the top of its siblings. A top-level window takes the windows it owns with it: they are
+/// always above their owner.
 pub fn raise(w: &mut Window) {
     let t = state();
     t.z_top += 1;
     w.z = t.z_top;
     t.vis_gen += 1;
+    if w.style & WS_CHILD == 0 {
+        let this: *const Window = w;
+        let handle = t
+            .list
+            .iter()
+            .position(|o| o.as_ref().is_some_and(|o| std::ptr::eq(&**o, this)))
+            .map(|i| HWND_BASE + 4 * i as u32);
+        if let Some(handle) = handle {
+            raise_owned(handle);
+        }
+    }
+}
+
+/// The windows `owner` owns, above it, in the order they had among themselves; and theirs.
+fn raise_owned(owner: u32) {
+    let mut owned: Vec<u32> = siblings(0)
+        .into_iter()
+        .filter(|&h| h != owner && get(h).is_some_and(|w| w.owner == owner))
+        .collect();
+    owned.reverse();
+    for h in owned {
+        let t = state();
+        t.z_top += 1;
+        let z = t.z_top;
+        if let Some(w) = get(h) {
+            w.z = z;
+        }
+        raise_owned(h);
+    }
 }
 
 fn lower(w: &mut Window) {

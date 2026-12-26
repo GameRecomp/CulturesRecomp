@@ -7,6 +7,10 @@ your own copy. Nothing of the games is included or downloaded.
 
 ### One program
 
+- Map editors: dialogs were painted over by the main window and could not be seen (new map, player characteristics,
+  the about box and others), so the editor seemed to hang. Windows now stay above the window that owns them. The
+  editor's copies of its view are made row by row instead of pixel by pixel. The reference pictures of the about box
+  from the C build show the old fault and differ now.
 - The function that draws the sprites' shadows is ours too (three divisions a pixel in the game's code, above all
   slow in a browser): a scripted Saga mission ran in a fifth less time. Compared with the game's own function for 5
   million shadows in Cultures 2, Northland, 8th Wonder and the Saga, without a different pixel.
