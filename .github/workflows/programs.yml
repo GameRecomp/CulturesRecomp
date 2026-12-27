@@ -77,3 +77,20 @@ jobs:
           name: cultures-android
           path: cultures-android.apk
           if-no-files-found: error
+
+  # The iPhone and iPad app without a game: the page puts games and their code into it.
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install librsvg
+      - run: tools/ci-run tools/build-ios cultures-ios.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cultures-ios
+          path: cultures-ios.ipa
+          if-no-files-found: error

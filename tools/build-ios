@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the iPhone and iPad app without a game: the program for arm64 with room for the games' code, the
+# Liberation fonts and the icons, as an IPA. iOS runs no code made on the device, so the web page puts the games and
+# their translated code into it (rc_convert::package). It is not signed: AltStore or Sideloadly do that on installing.
+#
+#   tools/build-ios OUT.ipa
+#
+# Needs a Mac with Xcode, the Rust target aarch64-apple-ios, cmake, python3 and rsvg-convert (librsvg). The fonts are
+# downloaded, or taken from FONT_DIR (which needs their LICENSE too).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+out=${1:?output ipa}
+command -v rsvg-convert >/dev/null || { echo "build-ios: no rsvg-convert (librsvg)" >&2; exit 1; }
+work=$PWD/build/ios
+app=$work/app
+rm -rf "$work"
+mkdir -p "$app/fonts" "$(dirname "$out")"
+
+# One oldest system for Rust and for SDL's C, which would else be made for the SDK's own and not link.
+# (CMake reads the Mac's variable for iOS too.)
+export IPHONEOS_DEPLOYMENT_TARGET=14.0 MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --profile dist -p cultures --features vendored --target aarch64-apple-ios --bin cultures
+cp "${CARGO_TARGET_DIR:-target}/aarch64-apple-ios/dist/cultures" "$app/cultures"
+sections=$(xcrun otool -l "$app/cultures")
+case $sections in
+    *__rcode*) ;;
+    *) echo "build-ios: the program has no room for code (__rcode)" >&2; exit 1 ;;
+esac
+
+fonts=${FONT_DIR:-}
+if [ -z "$fonts" ]; then
+    release=liberation-fonts-ttf-2.1.5
+    curl -fsSL -o "$work/fonts.tar.gz" \
+        "https://github.com/liberationfonts/liberation-fonts/files/7261482/$release.tar.gz"
+    echo "7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0  $work/fonts.tar.gz" | shasum -a 256 -c -
+    tar -xzf "$work/fonts.tar.gz" -C "$work"
+    fonts=$work/$release
+fi
+for f in Sans Serif Mono; do
+    for s in Regular Bold Italic; do
+        cp "$fonts/Liberation$f-$s.ttf" "$app/fonts/"
+    done
+done
+cp "$fonts/LICENSE" "$app/fonts/LICENSE"
+cp LICENSE THIRD-PARTY.md "$app/"
+
+# (iOS shows what is transparent black.)
+for icon in 60x60@2x:120 60x60@3x:180 76x76@2x~ipad:152 83.5x83.5@2x~ipad:167; do
+    side=${icon#*:}
+    rsvg-convert -w "$side" -h "$side" --background-color '#1d2838' tools/icons/cultures1.svg \
+        -o "$app/AppIcon${icon%:*}.png"
+done
+
+version=$(cargo metadata --no-deps --format-version 1 \
+    | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "cultures"))')
+python3 - "$app" "$version" "$out" <<'PY'
+import plistlib, sys, zipfile
+from pathlib import Path
+
+app, version, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+sides = ['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']
+
+
+def icons(*names):
+    return {'CFBundlePrimaryIcon': {'CFBundleIconFiles': list(names)}}
+
+
+(app / 'Info.plist').write_bytes(plistlib.dumps({
+    'CFBundleExecutable': 'cultures',
+    'CFBundleIdentifier': 'io.github.gamerecomp.culturesrecomp',
+    'CFBundleName': 'CulturesRecomp',
+    'CFBundleDisplayName': 'Cultures',
+    'CFBundleDevelopmentRegion': 'en',
+    'CFBundleInfoDictionaryVersion': '6.0',
+    'CFBundlePackageType': 'APPL',
+    'CFBundleShortVersionString': version,
+    'CFBundleVersion': version,
+    'CFBundleSupportedPlatforms': ['iPhoneOS'],
+    'CFBundleIcons': icons('AppIcon60x60'),
+    'CFBundleIcons~ipad': icons('AppIcon60x60', 'AppIcon76x76', 'AppIcon83.5x83.5'),
+    'LSRequiresIPhoneOS': True,
+    'LSApplicationCategoryType': 'public.app-category.games',
+    'MinimumOSVersion': '14.0',
+    'UIDeviceFamily': [1, 2],
+    'UIRequiredDeviceCapabilities': ['arm64'],
+    'UILaunchScreen': {},
+    'UIRequiresFullScreen': True,
+    'UIStatusBarHidden': True,
+    'UISupportedInterfaceOrientations': sides,
+    'UISupportedInterfaceOrientations~ipad': sides,
+    # The saved games and settings in the Files app.
+    'UIFileSharingEnabled': True,
+    'LSSupportsOpeningDocumentsInPlace': True,
+}))
+(app / 'PkgInfo').write_bytes(b'APPL????')
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for file in sorted(p for p in app.rglob('*') if p.is_file()):
+        info = zipfile.ZipInfo(f'Payload/Cultures.app/{file.relative_to(app)}')
+        info.create_system = 3
+        info.external_attr = (0o100755 if file.name == 'cultures' else 0o100644) << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, file.read_bytes())
+PY
+echo "build-ios: $out ($(du -h "$out" | cut -f1))"
