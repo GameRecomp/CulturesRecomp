@@ -222,10 +222,13 @@ addToLibrary({
     });
   },
 
+  rc_web_finish__async: 'auto',
   rc_web_finish__deps: ['$RC'],
   rc_web_finish: (next, nextBase, nextEnd) => {
-    // After this thread's entry has returned and its promise settled.
-    setTimeout(() => RC.go(next, nextBase, nextEnd), 0);
+    // The ended thread may still have the game's code on its stack (ExitThread):
+    // it waits for a promise nothing settles, and is collected with it.
+    queueMicrotask(() => RC.go(next, nextBase, nextEnd));
+    return new Promise(() => {});
   },
 
   rc_web_prefetch__async: 'auto',

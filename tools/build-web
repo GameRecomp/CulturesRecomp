@@ -27,7 +27,9 @@ for d in "${FONT_DIR:-}" /usr/share/fonts/truetype/liberation /usr/share/fonts/t
 done
 [ -n "$fonts" ] || { echo "build-web: no Liberation fonts (set FONT_DIR)" >&2; exit 1; }
 
-cargo build --release --target wasm32-unknown-emscripten -p cultures --features vendored
+# exit() ends the program by throwing: with unwinding, Rust would stop it at the first C boundary.
+CARGO_PROFILE_RELEASE_PANIC=abort \
+    cargo build --release --target wasm32-unknown-emscripten -p cultures --features vendored
 cargo build --release --target wasm32-unknown-unknown -p rc-web
 
 rm -rf "$site"
