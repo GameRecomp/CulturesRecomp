@@ -133,6 +133,13 @@ impl Writer {
     }
 }
 
+/// A handle left open would keep its file locked: whatever fails, it is closed.
+impl Drop for Writer {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 /// The folder of the packages made for downloading; only the newest is kept.
 pub async fn downloads() -> Result {
     let storage = js::get(&js::global("navigator"), "storage");
@@ -150,8 +157,9 @@ pub async fn clear_downloads() -> Result<()> {
     Ok(())
 }
 
-/// The complete games, by title.
-pub async fn list() -> Result<Vec<Info>> {
+/// The complete games among those with the ids `known`, by title. The storage belongs to the whole
+/// origin: another converter's page on the same host keeps its games in the same place.
+pub async fn list(known: &[&str]) -> Result<Vec<Info>> {
     let games = games().await?;
     let names: AsyncIterator = js::call(&games, "keys", &[])?.unchecked_into();
     let mut out = Vec::new();
@@ -163,7 +171,9 @@ pub async fn list() -> Result<Vec<Info>> {
         let Some(key) = js::get(&step, "value").as_string() else {
             continue;
         };
-        if let Ok(info) = info(&games, &key).await {
+        if let Ok(info) = info(&games, &key).await
+            && known.contains(&info.id.as_str())
+        {
             out.push(info);
         }
     }

@@ -270,7 +270,7 @@ fn download(keys: String, file: String) {
 
 /// A card for each game: its icon, and to play or add it.
 async fn games() -> Result<()> {
-    let stored = store::list().await?;
+    let stored = store::list(&GAMES.map(|g| g.0)).await?;
     let templates = templates().await;
     let list = element("games");
     js::set(&list, "textContent", "");
