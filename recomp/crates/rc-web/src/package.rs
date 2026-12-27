@@ -26,6 +26,7 @@ pub fn target(system: &str) -> Option<Target> {
         "android" => Some(Target::Arm64Linux),
         // The program on Windows on ARM takes the same code as on Linux on ARM.
         "windows-arm64" => Some(Target::Arm64Linux),
+        "ios" => Some(Target::Arm64Apple),
         _ => None,
     }
 }
@@ -134,7 +135,8 @@ async fn add_code<W: Write + Seek>(
                 .cloned()
         };
         let binaries = code::needed(manifest, exe, &mut read);
-        if !code::holds(&binaries, exe) {
+        // (An iPhone app's room for code is limited, and the editors are not offered there.)
+        if !code::holds(&binaries, exe) || (package.is_ipa() && exe == "Editor.exe") {
             continue;
         }
         let wanted: Vec<(Target, String)> = targets
@@ -178,6 +180,8 @@ pub async fn make(keys: &[String], system: &str, template: &str) -> Result<Strin
         "AppImage"
     } else if system == "android" {
         "apk"
+    } else if system == "ios" {
+        "ipa"
     } else {
         "zip"
     };

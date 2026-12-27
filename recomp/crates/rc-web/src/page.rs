@@ -213,14 +213,21 @@ fn download_row(parent: &JsValue, templates: &[(&str, String)], keys: &str) -> R
     let row = append(parent, "div", "")?;
     class(&row, "downloads");
     for (name, file) in templates {
+        let title = if file.ends_with(".ipa") {
+            tr(
+                "Download as an app, to install with AltStore or Sideloadly",
+                "Als App herunterladen, zu installieren mit AltStore oder Sideloadly",
+            )
+        } else {
+            tr(
+                "Download with the program, ready to play",
+                "Mit dem Programm herunterladen, spielfertig",
+            )
+        };
         let (keys, file) = (keys.to_string(), file.clone());
         let take = button(&row, &format!("⬇ {name}"), move || {
             download(keys.clone(), file.clone())
         })?;
-        let title = tr(
-            "Download with the program, ready to play",
-            "Mit dem Programm herunterladen, spielfertig",
-        );
         js::set(&take, "title", title);
     }
     Ok(())
@@ -333,7 +340,7 @@ async fn games() -> Result<()> {
 }
 
 /// The systems the program is built for (platforms.json's keys) and their names.
-const SYSTEMS: [(&str, &str); 7] = [
+const SYSTEMS: [(&str, &str); 8] = [
     ("windows-x86_64", "Windows"),
     ("windows-arm64", "Windows (ARM64)"),
     ("linux-x86_64", "Linux"),
@@ -341,6 +348,7 @@ const SYSTEMS: [(&str, &str); 7] = [
     ("macos-arm64", "macOS (Apple)"),
     ("macos-x86_64", "macOS (Intel)"),
     ("android", "Android"),
+    ("ios", "iPhone, iPad"),
 ];
 
 /// The program to download, as far as this site has it (tools/build-web): a system whose build
@@ -353,7 +361,8 @@ async fn downloads() -> Result<()> {
     let listed = String::from_utf8_lossy(&listed);
     let listed = js_sys::JSON::parse(&listed)?;
     let list = element("systems");
-    for (system, name) in SYSTEMS {
+    // (The iPhone's program can add no games: it is offered with one in it only.)
+    for (system, name) in SYSTEMS.into_iter().filter(|s| s.0 != "ios") {
         let item = append(&list, "li", "")?;
         let link = append(&item, "a", name)?;
         class(&link, "button");

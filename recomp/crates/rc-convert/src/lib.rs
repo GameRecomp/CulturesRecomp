@@ -11,6 +11,7 @@ pub mod code;
 pub mod install;
 pub mod language;
 pub mod lift;
+pub mod macho;
 pub mod package;
 pub mod zip;
 

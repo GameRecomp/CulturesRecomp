@@ -3,13 +3,15 @@
 //! template, without any game), and beside it the game as the program looks for one prepared
 //! with it (`library/<name>/game/` and `code/`). In an Android package that is below `assets/`,
 //! with `assets/files.txt` listing it (a line per file, its size and path; folders end in `/`),
-//! which the app copies out on its first start.
+//! which the app copies out on its first start. In an iPhone app (an IPA) the game lies beside the
+//! program too, but its code goes into the program ([`macho`]).
 
 use std::io::{self, Seek, Write};
 
 use crate::Error;
 use crate::apk::{self, ApkKey, Chunked};
 use crate::appimage::{self, AppImageWriter};
+use crate::macho;
 use crate::zip::{ZipWriter, read_stored};
 
 /// Room is left for the directory and the signature.
@@ -24,11 +26,23 @@ enum Kind<W: Write + Seek> {
     AppImage(AppImageWriter<W>),
     /// With the list of what was added.
     Apk(ZipWriter<Chunked<W>>, String),
+    Ipa(Ipa<W>),
+}
+
+/// An iPhone app: its program is written last, with the code in it.
+struct Ipa<W: Write + Seek> {
+    zip: ZipWriter<W>,
+    /// The app's folder in the zip, ending in `/`.
+    folder: String,
+    program: Vec<u8>,
+    /// The program's room for code.
+    room: usize,
+    code: Vec<(String, Vec<u8>)>,
 }
 
 /// A download being written from a template: the template's files, then what is added beside
-/// the program. A template is a zip, an AppImage or an APK (signed anew, with the key of this
-/// converter).
+/// the program. A template is a zip, an AppImage, an APK (signed anew, with the key of this
+/// converter) or an IPA (signed by whoever installs it).
 pub struct Package<W: Write + Seek> {
     kind: Kind<W>,
 }
@@ -84,6 +98,27 @@ impl<W: Write + Seek> Package<W> {
             format!("{folder}/")
         };
         let mut zip = ZipWriter::new(out);
+        if folder.starts_with("Payload/") {
+            let mut program = Vec::new();
+            for e in entries.iter().filter(|e| !e.is_dir) {
+                if e.name.strip_prefix(&folder) == Some("cultures") {
+                    program = e.data.to_vec();
+                } else {
+                    zip.file(&e.name, e.mode, &e.data).map_err(io_error)?;
+                }
+            }
+            let (_, room) =
+                macho::room(&program).ok_or("the template's program has no room for code")?;
+            return Ok(Package {
+                kind: Kind::Ipa(Ipa {
+                    zip,
+                    folder,
+                    program,
+                    room,
+                    code: Vec::new(),
+                }),
+            });
+        }
         for e in &entries {
             if e.is_dir {
                 zip.dir(&e.name).map_err(io_error)?;
@@ -101,6 +136,11 @@ impl<W: Write + Seek> Package<W> {
         matches!(self.kind, Kind::Apk(..))
     }
 
+    /// Whether the template is an iPhone app.
+    pub fn is_ipa(&self) -> bool {
+        matches!(self.kind, Kind::Ipa(..))
+    }
+
     /// An empty folder beside the program.
     pub fn dir(&mut self, path: &str) -> Result<(), Error> {
         match &mut self.kind {
@@ -110,6 +150,7 @@ impl<W: Write + Seek> Package<W> {
                 list.push_str(&format!("0 {path}/\n"));
                 Ok(())
             }
+            Kind::Ipa(app) => app.zip.dir(&format!("{}{path}", app.folder)),
         }
         .map_err(io_error)
     }
@@ -127,6 +168,16 @@ impl<W: Write + Seek> Package<W> {
                 list.push_str(&format!("{} {path}\n", data.len()));
                 zip.file_aligned(&format!("assets/{path}"), 0o644, data, 4)
             }
+            Kind::Ipa(app) => match path.strip_prefix("code/") {
+                Some(name) => {
+                    app.code.push((name.to_string(), data.to_vec()));
+                    if macho::needed(app.code.iter().map(|c| c.1.len())) > app.room {
+                        return Err("too much code for one app: choose fewer games".into());
+                    }
+                    Ok(())
+                }
+                None => app.zip.file(&format!("{}{path}", app.folder), 0o644, data),
+            },
         }
         .map_err(io_error)
     }
@@ -138,6 +189,13 @@ impl<W: Write + Seek> Package<W> {
             Kind::Apk(mut zip, list) => zip
                 .file_aligned("assets/files.txt", 0o644, list.as_bytes(), 4)
                 .and_then(|()| apk::finish(zip, &ApkKey::builtin())),
+            Kind::Ipa(mut app) => {
+                macho::fill(&mut app.program, &app.code)?;
+                let name = format!("{}cultures", app.folder);
+                app.zip
+                    .file(&name, 0o755, &app.program)
+                    .and_then(|()| app.zip.finish())
+            }
         }
         .map_err(io_error)
     }
@@ -173,6 +231,41 @@ mod tests {
                 "cultures-windows/code/x.bin",
             ]
         );
+    }
+
+    #[test]
+    fn an_iphone_app_has_the_code_in_its_program() {
+        let shell = macho::tests::program(4096);
+        let mut template = ZipWriter::new(Vec::new());
+        template
+            .file("Payload/Cultures.app/cultures", 0o755, &shell)
+            .unwrap();
+        template
+            .file("Payload/Cultures.app/Info.plist", 0o644, b"about")
+            .unwrap();
+        let template = template.finish().unwrap();
+        let mut p = Package::new(&template, std::io::Cursor::new(Vec::new())).unwrap();
+        assert!(p.is_ipa());
+        p.file("code/x.bin", b"code").unwrap();
+        p.file("library/a/game/x", b"game").unwrap();
+        assert!(p.file("code/y.bin", &[0; 5000]).is_err());
+        let mut p = Package::new(&template, std::io::Cursor::new(Vec::new())).unwrap();
+        p.file("code/x.bin", b"code").unwrap();
+        p.file("library/a/game/x", b"game").unwrap();
+        let ipa = p.finish().unwrap().into_inner();
+        let entries = read_stored(&ipa).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Payload/Cultures.app/Info.plist",
+                "Payload/Cultures.app/library/a/game/x",
+                "Payload/Cultures.app/cultures",
+            ]
+        );
+        let mut program = shell;
+        macho::fill(&mut program, &[("x.bin".into(), b"code".to_vec())]).unwrap();
+        assert_eq!(entries[2].data[..], program[..]);
     }
 
     #[test]
