@@ -1803,14 +1803,15 @@ impl<'a> Engine<'a> {
     }
 
     /// The body of function `f`: what it reaches without entering another function (a
-    /// successor that is another entry is a tail transfer, also by falling through).
-    pub fn body(&self, f: u32, no_return: &HashSet<u32>) -> Body {
+    /// successor that is another entry is a tail transfer, also by falling through). Entries
+    /// in `within` count as its own code.
+    pub fn body(&self, f: u32, no_return: &HashSet<u32>, within: &BTreeSet<u32>) -> Body {
         let mut b = Body::default();
         b.blocks.insert(f);
         let mut seen = HashSet::new();
         let mut stack = vec![f];
         let go = |from: u32, to: u32, leader: bool, stack: &mut Vec<u32>, b: &mut Body| {
-            if to != f && self.funcs.contains_key(&to) {
+            if to != f && self.funcs.contains_key(&to) && !within.contains(&to) {
                 b.tails.insert(to);
             } else {
                 if leader {
@@ -1871,9 +1872,13 @@ impl<'a> Engine<'a> {
             .copied()
             .filter(|f| self.funcs.contains_key(f))
             .collect();
+        let none = BTreeSet::new();
         let bodies = loop {
-            let bodies: BTreeMap<u32, Body> =
-                self.funcs.keys().map(|&f| (f, self.body(f, &nr))).collect();
+            let bodies: BTreeMap<u32, Body> = self
+                .funcs
+                .keys()
+                .map(|&f| (f, self.body(f, &nr, &none)))
+                .collect();
             let mut returns: HashSet<u32> = bodies
                 .iter()
                 .filter(|(f, b)| b.exits && !self.no_return.contains(f))
@@ -1932,6 +1937,52 @@ impl<'a> Engine<'a> {
             shared: shared_insns,
         }
     }
+
+    /// Functions that go on into each other in a circle are one loop, split where other code
+    /// enters it. A tail transfer costs host stack in the lifted code, so every round of such
+    /// a loop would: each of them gets the code of all. For the final partition.
+    pub fn join_loops(&self, part: &mut Partition) {
+        for circle in circles(&part.bodies) {
+            for &f in &circle {
+                part.bodies
+                    .insert(f, self.body(f, &part.no_return, &circle));
+            }
+        }
+    }
+}
+
+/// The sets of functions that reach each other by tail transfers.
+fn circles(bodies: &BTreeMap<u32, Body>) -> Vec<BTreeSet<u32>> {
+    let reach = |from: u32| {
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![from];
+        while let Some(f) = stack.pop() {
+            for &t in bodies.get(&f).into_iter().flat_map(|b| &b.tails) {
+                if seen.insert(t) {
+                    stack.push(t);
+                }
+            }
+        }
+        seen
+    };
+    let mut done = HashSet::new();
+    let mut out = Vec::new();
+    for (&f, b) in bodies {
+        if b.tails.is_empty() || done.contains(&f) {
+            continue;
+        }
+        let ahead = reach(f);
+        if !ahead.contains(&f) {
+            continue;
+        }
+        let circle: BTreeSet<u32> = ahead
+            .into_iter()
+            .filter(|&t| t == f || reach(t).contains(&f))
+            .collect();
+        done.extend(circle.iter().copied());
+        out.push(circle);
+    }
+    out
 }
 
 impl Engine<'_> {

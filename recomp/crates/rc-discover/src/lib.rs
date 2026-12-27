@@ -16,6 +16,7 @@
 //! 4. Partition into function bodies, each instruction owned by one function: a successor
 //!    that is another entry is a tail transfer, and where one function's code runs into code
 //!    another function also reaches, that point becomes an entry of its own (a cross jump).
+//!    (Entries that go on into each other in a circle all get the code of the whole loop.)
 //!    No-return functions are a fixed point over the bodies. Discovery repeats until neither
 //!    changes, so code after calls to `exit`-like functions is not decoded.
 //!
@@ -74,10 +75,11 @@ fn discover_with(
         rounds += 1;
         let mut e = engine::Engine::new(img, opts, no_return.clone(), &joins, deny);
         e.run_all();
-        let part = e.partition();
+        let mut part = e.partition();
         let grown = part.no_return.iter().any(|f| !no_return.contains(f));
         let new_joins = !part.joins.is_subset(&joins);
         if (!grown && !new_joins) || rounds >= 16 {
+            e.join_loops(&mut part);
             let suspects = e.blocking_pointers();
             return (
                 codemap::build(&e, &part, name, sha256, rounds, opts.use_relocs),

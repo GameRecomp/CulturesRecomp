@@ -327,3 +327,34 @@ fn switch_bounded_through_a_stack_slot() {
     assert_eq!(t.bound, "compare");
     assert!(m.warnings.is_empty(), "{:?}", m.warnings);
 }
+
+#[test]
+fn a_loop_entered_from_elsewhere_stays_one_function() {
+    // Dead code behind the function jumps back into its loop, whose two blocks become entries:
+    // both have the whole loop, so that no round of it is a transfer to another function.
+    let c = code(
+        0x20,
+        &[
+            (0x40_1000, &[0x31, 0xc0]),       // xor eax, eax
+            (0x40_1002, &[0xeb, 0x03]),       // jmp 0x401007
+            (0x40_1004, &[0x83, 0xc0, 0x01]), // add eax, 1
+            (0x40_1007, &[0x83, 0xf8, 0x0a]), // cmp eax, 10
+            (0x40_100a, &[0x7d, 0x04]),       // jge 0x401010
+            (0x40_100c, &[0x89, 0xc1]),       // mov ecx, eax
+            (0x40_100e, &[0xeb, 0xf4]),       // jmp 0x401004
+            (0x40_1010, &[0xc3]),             // ret
+            (0x40_1011, &[0xeb, 0xf9]),       // jmp 0x40100c
+        ],
+    );
+    let m = discover(&image(&c, &[0; 8]), &Options::default(), "t.exe", "00");
+    let entries: Vec<u32> = m.functions.iter().map(|f| f.entry.0).collect();
+    assert_eq!(entries, [0x40_1000, 0x40_1007, 0x40_100c, 0x40_1011]);
+    let tails = |i: usize| -> Vec<u32> {
+        let f = &m.functions[i];
+        f.tail_calls.iter().map(|v| v.0).collect()
+    };
+    assert_eq!(tails(0), [0x40_1007]);
+    assert_eq!(tails(1), []);
+    assert_eq!(tails(2), []);
+    assert_eq!(tails(3), [0x40_100c]);
+}
