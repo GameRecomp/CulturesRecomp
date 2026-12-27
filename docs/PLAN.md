@@ -392,8 +392,7 @@ Bink's; CD audio (`winmm` MCI) plays `MUSIC/TrackNN.ogg` through SDL3_mixer.
 
 ## Later goals
 
-- **iOS.** No program may make memory executable, so the game's code cannot be translated on the device: it would
-  have to be translated ahead of time into the app (Cranelift object files), from the user's copy, on a Mac.
+- **iOS.** Built since 1.0.1 (`tools/build-ios`); open: run on a device.
 - **Switch.** Homebrew may map executable memory; needs a devkitPro toolchain and a Rust target for it, and an
   SDL3 port.
 
@@ -432,4 +431,5 @@ Bink's; CD audio (`winmm` MCI) plays `MUSIC/TrackNN.ogg` through SDL3_mixer.
 | 2026-11-18 | *Cultures – Die Saga* (German retail, supplied as a zip of an installed copy) is a separate game `saga` on the C2 engine, because its executables, data archive and content differ from Northland and 8th Wonder. Both single-player builds (`Game.exe` 2003, `GameSaga.exe` 2005) are pinned. |
 | 2026-12-26 | Fixes of the originals are always on; limits and comforts are off until chosen, apply from the next start, and are points whose handlers change registers and flags (no second translation of a game). |
 | 2026-12-25 | Rewrite in Rust (`RUST-PORT.md`): one program, Cranelift and WebAssembly only (no C output, no CMake builds, no shell templates or per-game packages), SDL3 kept (no wgpu). Version 1.0.0. iOS and Switch are later goals (see "Later goals"). Android is built in CI only. Sections of this plan that speak of C, CMake, shells and packages describe the state before. |
+| 2026-12-27 | iOS as in the sister projects: no program may make memory executable there, so the web page writes the translated code into a section the program reserves (`__TEXT,__rcode`), and the tool that installs the app signs it. Games come with the app only. It brings the Liberation fonts, as the browser player does. |
 | 2026-12-26 | Version 1.0.0 is the first release of the rewrite. Releases are made by tagging (`release.yml`). |

@@ -51,7 +51,8 @@ Agreed with the maintainer on 2026-12-25. Work happens on the branch `rust-port`
   - macOS: the code type-checks (`--features rc-platform/no-link`); never built (no Apple SDK here) or run.
   - Android: `SDL_main`, adding from the file dialog and `tools/build-android` are written; the code
     type-checks. **Never built or run**. It is built in CI only, not on the maintainer's machine (2026-12-25).
-  - iOS and Switch: a later goal (`PLAN.md`), not part of this port (the maintainer, 2026-12-25).
+  - iOS and Switch: not part of this port (the maintainer, 2026-12-25). iOS came with 1.0.1, built in CI only and
+    never run on a device.
 - [x] Web in Rust: the page and its worker (`rc-web`) add a game from its installer or zip and lift it in
   the browser; the player is `cultures` built with Emscripten (`tools/build-web`). Seen in Firefox 158:
   adding, playing the start of Cultures 1 and Northland, the settings menu. Not tried: the Saga zip,

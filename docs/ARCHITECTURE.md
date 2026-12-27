@@ -135,7 +135,7 @@ derived from copyrighted code, so it is **never committed**, never uploaded and 
 ```
 .github/workflows/   CI: audit, fmt/clippy/test/difftest (Linux, Windows, macOS); releases; the web page
 app/                 the program `cultures`: start screen, library, start of a game, patches
-android/             manifest and activity of the Android app (tools/build-android)
+android/             manifest and activity of the Android app (tools/build-android; iOS: tools/build-ios)
 docs/                PLAN, ARCHITECTURE, TARGETS, RESEARCH, WORKFLOWS, RUST-PORT, ORIGINAL-BUGS
 games/               one directory per game: game.toml
 hle/                 Win32/DirectX/middleware replacements

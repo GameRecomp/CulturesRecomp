@@ -45,6 +45,10 @@ The German *Cultures Gold* CD (with the add-on *Die Rache des Regengottes*) can 
 The web page can also hand you a game as a download that needs no browser: Windows (zip), Linux (AppImage) or
 Android (APK), with your game and its translated code inside.
 
+**iPhone and iPad:** the web page is the only way, as iOS runs no code made on the device. Add your game there, take
+"iPhone, iPad" on its card, and install the `.ipa` with [AltStore](https://altstore.io/) or
+[Sideloadly](https://sideloadly.io/). This is new and has not been tried on a device yet.
+
 A game added in several languages offers each on its card; your system's language is preselected, else English,
 and your choice is remembered. Files the installs have in common are stored once.
 
@@ -106,13 +110,13 @@ at once. "Touch gestures" in the settings turns holding and two-finger dragging 
 
 ### Settings
 
-The map editors (the start screen's "Editor" button; not on Android) take the same resolution and filters.
+The map editors (the start screen's "Editor" button; not on Android and iOS) take the same resolution and filters.
 
 The menu sets the resolution (the window's or the screen's size, larger figures at ×1.5 to ×3, fixed sizes including
 widescreen), how the picture is scaled (pixel exact,
 smooth, bicubic, Lanczos, xBR, FSR, scanlines, CRT; all but the first two are shaders on the graphics card), a frame
 limit and the mouse pointer. It is stored in `config.json` in the program's folder (Linux `~/.local/share/culturesrecomp/cultures/`,
-Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it.
+Windows `%APPDATA%\culturesrecomp\cultures\`). Saved games are in `culturesrecomp/<game>/` beside it (iOS: the app's folder in the Files app).
 
 Faults of the original games that the program corrects are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md);
 code of others is named in [THIRD-PARTY.md](THIRD-PARTY.md).

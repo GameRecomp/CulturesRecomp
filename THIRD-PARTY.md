@@ -1,5 +1,8 @@
 # Code of others in this program
 
+The web page and the iPhone app bring the Liberation fonts (Copyright (c) 2010 Google Corporation, 2012 Red Hat, Inc.),
+unchanged, under the SIL Open Font License 1.1; in the app it lies beside them (`fonts/LICENSE`).
+
 The upscaling filters xBR (`platform/rust/shaders/xbr.glsl`; for the mouse pointer `platform/rust/scale.rs`) and FSR
 (`platform/rust/shaders/easu.glsl`, `rcas.glsl`) follow code published under the MIT licence. Their
 notices are below. The other filters are this project's own. No GPL-licensed filter (such as xBRZ) is part of the
@@ -15,7 +18,7 @@ Incorporates some of the ideas from the SABR shader, with thanks to Joshua Stree
 
 Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
 
-## The MIT licence (both of the above)
+## The MIT licence (xBR and FidelityFX)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

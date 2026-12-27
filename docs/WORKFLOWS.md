@@ -123,6 +123,7 @@ the corner; `extended`: also where a frame's time goes). The settings menu opens
 |--------|-------|
 | Linux, Windows, macOS | `cargo build --profile dist -p cultures --features vendored` on that system (`programs.yml`) |
 | Android | `tools/build-android out.apk` (SDK, NDK, JDK, cargo-ndk) |
+| iOS | `tools/build-ios out.ipa` on a Mac (Xcode, librsvg): the app without a game, for the web page |
 | Browser | `tools/build-web SITE` (emsdk, wasm-bindgen 0.2.130); serve SITE with any static server |
 
 `cargo check -p cultures --target T --features rc-platform/no-link` type-checks another system's code without its
@@ -140,6 +141,9 @@ the system's program from the site (`downloads/`), translates the game's code fo
 the browser's storage beside it (`rc_convert::package`; `library/` and `code/`, on Android below `assets/`).
 The code is named by the program's version and revision, so both must be built from the same clean checkout.
 The Linux program is an AppImage (`tools/build-appimage`), the APK is signed again with a fixed key.
+In the iPhone app the code goes into the program itself, into a section it keeps free for that (`rc_convert::macho`,
+`ROOM` in `app/src/code.rs`); whoever installs the IPA signs it. Without a game it is of no use, so neither the page's
+list of programs nor a release has it.
 
 A push to `main` runs `pages.yml`: the program for every system, then the page with the browser version and those
 downloads. A system that failed, or is `false` in `platforms.json`, is greyed out there; the page is published all

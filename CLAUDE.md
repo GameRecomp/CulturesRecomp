@@ -23,6 +23,7 @@ tools/refrun build/ref/new     # reference pictures of the games; tools/refedit:
 cargo run --release -p rc-difftest                            # lifted code vs the real CPU
 cargo run --release -- discover -v orig/cultures1/gog-en/Cultures.exe      # recomp, the tools
 tools/build-web build/site     # the web version (emsdk)
+tools/build-ios out.ipa        # the iPhone app without a game (a Mac; CI)
 tools/audit.sh
 RC_TRACE=imports …             # every API call
 SDL_VIDEO_DRIVER=dummy RC_CLOCK=virtual RC_INPUT=script.txt RC_SCREENSHOT=300:a.bmp RC_FRAMES=310 …   # scripted

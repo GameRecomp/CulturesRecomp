@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.1 (2026-12-27)
+
+- **iPhone and iPad** (new): the web page hands you an added game as an app (`.ipa`), with its translated code inside.
+  Install it with AltStore or Sideloadly, which sign it with your Apple ID. iOS runs no code made on the device, so
+  games cannot be added in the app itself, and one app holds as much code as fits in 64 MB (about four games with their
+  multiplayer programs). The map editors are not offered there. Saved games are in the app's folder in the Files app.
+  **Not yet run on a device.**
+- In the browser, a game could stop with a full stack: a loop that other code jumps into was split into several
+  functions, and every round of it took stack. Such loops are in the music of Cultures 2, Northland, 8th Wonder and the
+  Saga, in the network library of Cultures 1, in the Saga's game program and in the map editors. The code of added games
+  is translated anew once.
+- In the browser, a game's thread that ended in the middle of its code, and the end of the program, could stop the game
+  with an error.
+
 ## 1.0.0 (2026-12-26)
 
 The five games (Cultures, Cultures 2, Northland, 8th Wonder of the World, the Saga), recompiled and played from
