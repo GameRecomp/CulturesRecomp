@@ -355,7 +355,10 @@ pub fn run(dim: bool, mut frame: impl FnMut(&egui::Context) -> bool) -> End {
     let had_cursor = unsafe {
         let had = SDL_CursorVisible();
         SDL_ShowCursor();
-        SDL_StartTextInput(window);
+        // (iOS would show its keyboard over the menu, which has nothing to type into.)
+        if !cfg!(target_os = "ios") {
+            SDL_StartTextInput(window);
+        }
         had
     };
     let end = loop {
@@ -364,6 +367,8 @@ pub fn run(dim: bool, mut frame: impl FnMut(&egui::Context) -> bool) -> End {
         let mut quit = false;
         // SAFETY: an event to fill.
         while unsafe { SDL_PollEvent(&mut ev) } {
+            #[cfg(target_os = "ios")]
+            crate::host::background::wait();
             quit |= screen.event(&ev);
         }
         if quit {

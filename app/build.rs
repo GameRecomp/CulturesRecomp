@@ -9,6 +9,24 @@ use resvg::{tiny_skia, usvg};
 /// The side of an icon in pixels (src/games.rs).
 const ICON: u32 = 256;
 
+/// iOS: a larger stack for the main thread, which is the game's (lifted functions keep many
+/// locals; the system gives 1 MiB), and clang's runtime library, which SDL's Objective-C needs
+/// for its `@available` and Rust does not link.
+fn ios() {
+    println!("cargo:rustc-link-arg-bins=-Wl,-stack_size,0x1000000");
+    let found = Command::new("xcrun")
+        .args(["clang", "--print-resource-dir"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|dir| PathBuf::from(dir.trim()).join("lib/darwin/libclang_rt.ios.a"))
+        .filter(|file| file.is_file());
+    match found {
+        Some(file) => println!("cargo:rustc-link-arg-bins={}", file.display()),
+        None => println!("cargo:warning=no libclang_rt.ios.a beside clang: SDL may not link"),
+    }
+}
+
 /// The icons as straight-alpha RGBA, for the start menu and the window.
 fn icons() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
@@ -54,8 +72,10 @@ fn main() {
     println!("cargo:rustc-env=RC_GIT_HASH={hash}");
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/index");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("emscripten") {
-        emscripten();
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("emscripten") => emscripten(),
+        Ok("ios") => ios(),
+        _ => {}
     }
 }
 

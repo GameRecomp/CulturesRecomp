@@ -299,7 +299,7 @@ fn contents(ctx: &egui::Context) -> Choice {
                     choice = Choice::Back;
                 }
                 // A phone's program cannot start itself again.
-                if !cfg!(target_os = "android")
+                if !crate::PHONE
                     && ui
                         .button(tr("Back to launcher", "Zurück zum Launcher"))
                         .clicked()

@@ -1043,6 +1043,8 @@ pub fn poll() -> Option<Event> {
     // SAFETY: an event to fill; our renderer.
     unsafe {
         while SDL_PollEvent(&mut ev) {
+            #[cfg(target_os = "ios")]
+            crate::host::background::wait();
             let renderer = video().renderer;
             if !renderer.is_null() {
                 SDL_ConvertEventToRenderCoordinates(renderer, &mut ev);

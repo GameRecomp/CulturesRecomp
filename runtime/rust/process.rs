@@ -341,7 +341,10 @@ fn load_file(game_dir: &[u8], name: &[u8], want_base: u32) -> &'static Loaded {
 /// `cfg` and everything it points to live as long as the process.
 pub unsafe fn run(cfg: &'static Config) -> i32 {
     rc_cfg.store(std::ptr::from_ref(cfg).cast_mut(), Relaxed);
-    if !mem::reserve(1 << 32) {
+    // iOS gives a program on a smaller device less address space than that: then the lower half,
+    // which holds all the program allocates (as in a browser).
+    let reserved = mem::reserve(1 << 32) || (cfg!(target_os = "ios") && mem::reserve(1 << 31));
+    if !reserved {
         fatal("cannot reserve the guest address space");
     }
     fault::install();

@@ -28,7 +28,7 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("cultures-data"))
 }
 
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(not(any(target_os = "emscripten", target_os = "ios")))]
 pub fn code_cache() -> PathBuf {
     home().join("code")
 }
@@ -92,7 +92,7 @@ pub fn unpack_package() {
 }
 
 /// Where games prepared with the program lie: `$CULTURES_BUNDLE`, else the program's folder
-/// (on Android, where the package's was copied to).
+/// (on Android, where the package's was copied to; on iOS that is the app itself).
 pub fn bundle() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     return Some(home().join("bundle"));

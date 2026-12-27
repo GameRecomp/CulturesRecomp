@@ -18,7 +18,7 @@ pub fn restart_at_exit() {
     #[cfg(target_os = "emscripten")]
     web::reload();
     // (A phone's program cannot start itself again; the menu does not offer it there.)
-    #[cfg(not(any(target_os = "emscripten", target_os = "android")))]
+    #[cfg(not(any(target_os = "emscripten", target_os = "android", target_os = "ios")))]
     {
         extern "C" fn again() {
             // An AppImage is started through its file, whose mount ends with this program.
@@ -48,7 +48,19 @@ pub fn base_dir() -> Option<PathBuf> {
     path(unsafe { SDL_GetBasePath() })
 }
 
+/// A per-user directory for what a program writes (created if needed). On iOS the app's
+/// documents, which the Files app shows.
+#[cfg(target_os = "ios")]
+pub fn user_dir(_org: &str, app: &str) -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("HOME")?)
+        .join("Documents")
+        .join(app);
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
 /// A per-user directory for what a program writes (created if needed).
+#[cfg(not(target_os = "ios"))]
 pub fn user_dir(org: &str, app: &str) -> Option<PathBuf> {
     let (org, app) = (CString::new(org).ok()?, CString::new(app).ok()?);
     // SAFETY: two strings; the result is ours to free.
@@ -225,6 +237,61 @@ pub mod web {
     pub fn canvas_css_scale() -> f32 {
         let thousandths = ask(c"Module.canvas && Module.canvas.width ? Math.round(1000 * Module.canvas.getBoundingClientRect().width / Module.canvas.width) : 1000");
         thousandths as f32 / 1000.0
+    }
+}
+
+/// Run `main` as iOS wants a program run: the system's own loop starts first and calls it.
+#[cfg(target_os = "ios")]
+pub fn run_app(main: fn() -> i32) -> i32 {
+    use std::ffi::{c_char, c_int};
+    static MAIN: std::sync::OnceLock<fn() -> i32> = std::sync::OnceLock::new();
+    unsafe extern "C" fn started(_: c_int, _: *mut *mut c_char) -> c_int {
+        let code = MAIN.get().map_or(1, |main| main());
+        // SDL would stay in the system's loop, with an empty screen.
+        std::process::exit(code)
+    }
+    let _ = MAIN.set(main);
+    // SAFETY: a function of SDL's kind, and no arguments.
+    unsafe {
+        sdl3_sys::main::SDL_RunApp(0, std::ptr::null_mut(), Some(started), std::ptr::null_mut())
+    }
+}
+
+/// The app in the background. iOS ends a program that draws there, so it waits until it is back.
+#[cfg(target_os = "ios")]
+pub(crate) mod background {
+    use sdl3_sys::everything::*;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    static AWAY: AtomicBool = AtomicBool::new(false);
+
+    /// SDL tells a watch at once, while it asks the system for events.
+    unsafe extern "C" fn told(_: *mut std::ffi::c_void, event: *mut SDL_Event) -> bool {
+        match SDL_EventType((*event).r#type) {
+            SDL_EVENT_WILL_ENTER_BACKGROUND => AWAY.store(true, Relaxed),
+            SDL_EVENT_DID_ENTER_FOREGROUND => AWAY.store(false, Relaxed),
+            _ => {}
+        }
+        true
+    }
+
+    pub fn watch() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        // SAFETY: a function of ours that stays.
+        ONCE.call_once(|| unsafe {
+            SDL_AddEventWatch(Some(told), std::ptr::null_mut());
+        });
+    }
+
+    /// After an event was taken, before anything is drawn.
+    pub fn wait() {
+        while AWAY.load(Relaxed) {
+            // SAFETY: SDL runs; the events stay in its queue.
+            unsafe {
+                SDL_PumpEvents();
+                SDL_Delay(20);
+            }
+        }
     }
 }
 

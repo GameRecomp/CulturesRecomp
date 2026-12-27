@@ -487,7 +487,7 @@ pub fn init(title: &str) -> bool {
         // SIGINT and SIGTERM end the program as usual: SDL would turn them into a quit message,
         // which a program busy elsewhere never reads.
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, c"1".as_ptr());
-        if cfg!(target_os = "android") {
+        if crate::PHONE {
             // Landscape either way round: SDL would allow portrait too for a resizable window.
             SDL_SetHint(
                 SDL_HINT_ORIENTATIONS,
@@ -495,10 +495,14 @@ pub fn init(title: &str) -> bool {
             );
             v.display.fullscreen = true;
         }
+        // iOS: heard with the silent switch on too, as games are.
+        SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, c"playback".as_ptr());
         if !SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD) {
             eprintln!("SDL_Init: {}", error());
             return false;
         }
+        #[cfg(target_os = "ios")]
+        crate::host::background::watch();
     }
     true
 }
@@ -565,7 +569,7 @@ pub fn window(width: i32, height: i32) -> bool {
         if !web {
             flags |= SDL_WINDOW_RESIZABLE;
         }
-        if cfg!(target_os = "android") {
+        if crate::PHONE {
             flags |= SDL_WINDOW_FULLSCREEN;
         }
         let mut size = (width * scale, height * scale);
@@ -647,7 +651,7 @@ pub fn display(d: &Display) {
     let v = video();
     let resize = d.scale != v.display.scale || d.fullscreen != v.display.fullscreen;
     v.display = *d;
-    if cfg!(target_os = "android") {
+    if crate::PHONE {
         v.display.fullscreen = true; // the system bars hidden, always
     }
     if !(0..=8).contains(&v.display.scale) {
@@ -674,7 +678,7 @@ pub fn display_get() -> Display {
     {
         v.display.fullscreen = crate::host::web::is_fullscreen();
     }
-    if cfg!(target_os = "android") {
+    if crate::PHONE {
         v.display.fullscreen = true;
     }
     v.display

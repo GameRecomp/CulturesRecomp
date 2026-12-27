@@ -35,6 +35,8 @@ pub fn identify(dir: &Path) -> Result<Identity, String> {
     })
 }
 
+#[cfg(target_os = "ios")]
+pub use compiled::in_program;
 #[cfg(not(target_os = "emscripten"))]
 pub use compiled::native;
 
@@ -116,15 +118,12 @@ mod compiled {
         )
     }
 
-    /// The native code for running `exe` of the install in `dir`, from `cache` or made now.
-    /// `bundled` holds code prepared with the program, `cache` what is made here.
-    pub fn native(
+    /// The binaries running `exe` of the install in `dir` needs, and the name of their code.
+    fn wanted(
         dir: &Path,
         id: &Identity,
         exe: &str,
-        cache: &Path,
-        bundled: Option<&Path>,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<(Vec<shared::Loaded>, String), String> {
         let binaries = shared::needed(&id.manifest, exe, &mut |name| read(dir, name));
         if !shared::holds(&binaries, exe) {
             return Err(format!(
@@ -134,6 +133,44 @@ mod compiled {
         }
         let host = Target::host().ok_or("no native code for this machine")?;
         let name = shared::name(&build_stamp(), host.name(), &binaries);
+        Ok((binaries, name))
+    }
+
+    /// The room for the games' code in the iPhone's program, which the web page fills
+    /// (`rc_convert::macho`): iOS runs no code that a program was not signed with. A game takes
+    /// 6 to 8 MB, its multiplayer as much again.
+    #[cfg(target_os = "ios")]
+    const ROOM: usize = 64 << 20;
+
+    #[cfg(target_os = "ios")]
+    #[repr(C, align(16384))]
+    struct Room([u8; ROOM]);
+
+    #[cfg(target_os = "ios")]
+    #[used]
+    #[unsafe(link_section = "__TEXT,__rcode,regular,pure_instructions")]
+    static CODE: Room = Room([0; ROOM]);
+
+    /// The code for running `exe` that the page wrote into the program.
+    #[cfg(target_os = "ios")]
+    pub fn in_program(dir: &Path, id: &Identity, exe: &str) -> Result<&'static [u8], String> {
+        let (_, name) = wanted(dir, id, exe)?;
+        // The compiler must not take the section for the zeros it is built with.
+        let room: &'static Room = std::hint::black_box(&CODE);
+        rc_runtime::native::section_blob(&room.0, &name)
+            .ok_or_else(|| format!("this app has no code for {exe}: make it anew on the web page"))
+    }
+
+    /// The native code for running `exe` of the install in `dir`, from `cache` or made now.
+    /// `bundled` holds code prepared with the program, `cache` what is made here.
+    pub fn native(
+        dir: &Path,
+        id: &Identity,
+        exe: &str,
+        cache: &Path,
+        bundled: Option<&Path>,
+    ) -> Result<Vec<u8>, String> {
+        let (binaries, name) = wanted(dir, id, exe)?;
         let file = cache.join(&name);
         for place in bundled.map(|b| b.join(&name)).iter().chain([&file]) {
             if let Ok(blob) = std::fs::read(place) {

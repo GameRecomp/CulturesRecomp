@@ -94,7 +94,7 @@ fn leak(s: impl Into<Vec<u8>>) -> *const c_char {
 }
 
 /// The code prepared with the program.
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(not(any(target_os = "emscripten", target_os = "ios")))]
 fn bundled_code() -> Option<PathBuf> {
     library::bundle().map(|b| b.join("code"))
 }
@@ -140,8 +140,14 @@ pub fn run(run: Run) -> Result<i32, String> {
     let game = games::by_id(&id.manifest.game.id).ok_or("a game the program does not know")?;
     let exe = executable(game, &run.dir, run.exe.as_deref())?;
     let program = exe.clone();
+    // iOS runs no code made on the device: it is in the program.
+    // SAFETY: a section of the program's own code.
+    #[cfg(target_os = "ios")]
+    unsafe {
+        native::load_in_place(code::in_program(&run.dir, &id, &exe)?)?
+    };
     // In a browser the page has linked the game's code in already.
-    #[cfg(not(target_os = "emscripten"))]
+    #[cfg(not(any(target_os = "emscripten", target_os = "ios")))]
     native::load(
         &code::native(
             &run.dir,

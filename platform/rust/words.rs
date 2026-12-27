@@ -410,6 +410,13 @@ pub const WORDS: [[&str; 5]; 71] = [
         "Jeszcze nie dodano",
     ],
     [
+        "Not in this app",
+        "No está en esta app",
+        "Pas dans cette app",
+        "Non in questa app",
+        "Nie ma w tej aplikacji",
+    ],
+    [
         "Add …",
         "Añadir …",
         "Ajouter …",

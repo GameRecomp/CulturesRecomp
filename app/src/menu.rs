@@ -90,8 +90,9 @@ fn cards() -> Vec<Card> {
                 .filter(|e| e.game == game.id)
                 .map(|entry| Install {
                     language: label(entry),
-                    // Not on Android, where opening it crashed the app (cause not found).
-                    editor: !cfg!(target_os = "android")
+                    // Not on Android, where opening it crashed the app (cause not found), nor
+                    // on iOS, whose app has no code for it.
+                    editor: !rc_platform::PHONE
                         && code::install_file(&entry.dir, "Editor.exe").is_some(),
                     entry: entry.clone(),
                 })
@@ -119,6 +120,9 @@ struct State {
     quit: bool,
     icons: Vec<egui::TextureHandle>,
 }
+
+/// Games can be added. On iOS they come with the app, as their code cannot be made there.
+const ADDING: bool = !cfg!(target_os = "ios");
 
 const CARD: egui::Vec2 = egui::vec2(272.0, 238.0);
 const GAP: f32 = 16.0;
@@ -214,6 +218,10 @@ fn game_card(ui: &mut egui::Ui, state: &mut State, card: &mut Card, index: usize
         }
         ui.add(egui::Label::new(RichText::new(short_title(card.game)).strong()).truncate());
         let Some(install) = card.installs.get(card.chosen) else {
+            if !ADDING {
+                ui.label(RichText::new(tr("Not in this app", "Nicht in dieser App")).color(FAINT));
+                return;
+            }
             ui.label(RichText::new(tr("Not added yet", "Noch nicht hinzugefügt")).color(FAINT));
             ui.add_space(22.0);
             if ui.button(tr("Add …", "Hinzufügen …")).clicked() {
@@ -329,7 +337,7 @@ fn grid(ui: &mut egui::Ui, state: &mut State, cards: &mut Vec<Card>) {
     let margin = ((ui.available_width() - width) / 2.0).max(0.0);
     let mut removed = false;
     // Every game, then the card that adds one.
-    let tiles: Vec<usize> = (0..=cards.len()).collect();
+    let tiles: Vec<usize> = (0..cards.len() + usize::from(ADDING)).collect();
     for row in tiles.chunks(columns) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;

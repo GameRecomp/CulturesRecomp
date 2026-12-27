@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! `cultures`: the five games in one program. A library, so that Android can load it; the
-//! desktop's and the browser's program is `main.rs`.
+//! desktop's, the iPhone's and the browser's program is `main.rs`.
 
 mod code;
 mod games;
@@ -136,6 +136,9 @@ fn main_result(args: Vec<String>) -> Result<i32, String> {
 
 /// The program, as the command line starts it.
 pub fn main() -> ExitCode {
+    #[cfg(target_os = "ios")]
+    return ExitCode::from(rc_platform::host::run_app(app_main) as u8);
+    #[cfg(not(target_os = "ios"))]
     match main_result(std::env::args().skip(1).collect()) {
         Ok(code) => ExitCode::from(code as u8),
         Err(e) => {
@@ -149,6 +152,12 @@ pub fn main() -> ExitCode {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub extern "C" fn SDL_main(_argc: i32, _argv: *const *const std::ffi::c_char) -> i32 {
+    app_main()
+}
+
+/// The program as an app: without arguments, and with its errors on the screen.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn app_main() -> i32 {
     match main_result(Vec::new()) {
         Ok(code) => code,
         Err(e) => {

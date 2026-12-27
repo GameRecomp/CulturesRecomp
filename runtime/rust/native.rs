@@ -404,6 +404,15 @@ impl<'a> Reader<'a> {
 
 /// Map a blob; `wasm_table_base` is the first function-table slot of a browser's module.
 pub fn open(blob: &[u8], wasm_table_base: u32) -> Result<Image, String> {
+    open_with(blob, wasm_table_base, map_code)
+}
+
+/// Read a blob; `place` gives its code's address in executable memory.
+fn open_with(
+    blob: &[u8],
+    wasm_table_base: u32,
+    place: impl FnOnce(&[u8]) -> Option<*const u8>,
+) -> Result<Image, String> {
     if blob.len() < 48 || &blob[..8] != b"RCNATIVE" {
         return Err("not native code from recomp".to_string());
     }
@@ -439,7 +448,7 @@ pub fn open(blob: &[u8], wasm_table_base: u32) -> Result<Image, String> {
         code_size = nfuncs as usize;
         std::ptr::null()
     } else {
-        map_code(&blob[code_at..code_at + code_size]).ok_or("cannot map native code executable")?
+        place(&blob[code_at..code_at + code_size]).ok_or("cannot map native code executable")?
     };
     let mut r = Reader(&blob[48..code_at]);
     let mut table: Vec<FnEntry> = Vec::new();
@@ -484,11 +493,46 @@ pub fn load(blob: &[u8], wasm_table_base: u32) -> Result<(), String> {
     if LOADED.get().is_some() {
         return Err("native code is already loaded".into());
     }
-    let image = open(blob, wasm_table_base)?;
+    start(open(blob, wasm_table_base)?);
+    Ok(())
+}
+
+fn start(image: Image) {
     dispatch::clear_lifted();
     dispatch::add_lifted(image.table);
     let _ = LOADED.set(image.modules);
+}
+
+/// Make a blob that lies in executable memory already the program's lifted code. iOS runs only
+/// what the program was signed with, so there the code is in a section of the program
+/// ([`section_blob`]).
+///
+/// # Safety
+/// The blob is in memory that is executable and stays so.
+pub unsafe fn load_in_place(blob: &'static [u8]) -> Result<(), String> {
+    if LOADED.get().is_some() {
+        return Err("native code is already loaded".into());
+    }
+    start(open_with(blob, 0, |code| Some(code.as_ptr()))?);
     Ok(())
+}
+
+/// The blob `name` in the section of a program that rc-convert's `macho` filled (the format is
+/// described there); `None` also where it is empty.
+pub fn section_blob<'a>(section: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    const NAME: usize = 64;
+    let mut r = Reader(section);
+    if r.bytes(8).ok()? != b"RCCODES\0" {
+        return None;
+    }
+    for _ in 0..r.u32().ok()? {
+        let known = r.bytes(NAME).ok()?;
+        let (at, len) = (r.u32().ok()? as usize, r.u32().ok()? as usize);
+        if known.split(|&b| b == 0).next() == Some(name.as_bytes()) {
+            return section.get(at..at.checked_add(len)?);
+        }
+    }
+    None
 }
 
 pub fn loaded() -> bool {

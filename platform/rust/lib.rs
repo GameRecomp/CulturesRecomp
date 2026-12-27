@@ -28,6 +28,10 @@ pub use input::{
 pub use settings::{display_load, display_store, game_size, Display};
 pub use video::*;
 
+/// A phone's or tablet's system: one program at a time on the whole screen, which cannot start
+/// itself again.
+pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 // An input event's kind.
 pub const EV_QUIT: i32 = 0;
 pub const EV_MOUSE_MOVE: i32 = 1;

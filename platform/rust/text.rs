@@ -2,8 +2,8 @@
 //! Fonts for GDI text on SDL3_ttf: Windows faces by name, answered with the host's fonts.
 //! Arial, Times New Roman and Courier New are looked for as themselves first (on a Windows
 //! host), then as the metric-compatible Liberation fonts, then as DejaVu. `RC_FONT_DIR` names
-//! one more directory to search first. Text is drawn without antialiasing, as Windows of the
-//! time drew it.
+//! one more directory to search first; the iPhone app brings the Liberation fonts in `fonts/`.
+//! Text is drawn without antialiasing, as Windows of the time drew it.
 
 use crate::state::Global;
 use sdl3_sys::everything::*;
@@ -161,6 +161,8 @@ impl Metrics {
 
 fn open_file(family: &Family, style: usize, size: f32) -> *mut TTF_Font {
     let env = std::env::var("RC_FONT_DIR").ok().filter(|d| !d.is_empty());
+    #[cfg(target_os = "ios")]
+    let env = env.or_else(|| Some(crate::host::base_dir()?.join("fonts").to_str()?.to_string()));
     for dir in env.iter().map(String::as_str).chain(DIRS) {
         for file in family[style] {
             let Ok(path) = CString::new(format!("{dir}/{file}")) else {
