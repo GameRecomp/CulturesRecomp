@@ -2,7 +2,7 @@
 //! The program's own words in the languages the games come in, besides the English and German
 //! that stand where they are used: [English, Spanish, French, Italian, Polish].
 
-pub const WORDS: [[&str; 5]; 71] = [
+pub const WORDS: [[&str; 5]; 72] = [
     [
         "Pixel exact",
         "Píxel exacto",
